@@ -1,0 +1,17 @@
+{
+  "name": "Radice: forza esterna e interna",
+  "short_name": "Radice",
+  "description": "Allenamento integrato con il coach Valerio: forza, valutazione funzionale, qigong, tai chi, yoga e respirazione.",
+  "lang": "it",
+  "start_url": "./index.html#oggi",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14110f",
+  "theme_color": "#14110f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

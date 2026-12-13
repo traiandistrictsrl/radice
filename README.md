@@ -1,0 +1,8 @@
+# Radice
+
+Prototipo di app di allenamento integrato: forza in palestra, valutazione funzionale di ispirazione osteopatica, qigong, tai chi, yoga e respirazione, con il coach **Valerio**.
+
+- PWA installabile, funziona offline, dati salvati sul dispositivo.
+- Valerio dal vivo: stima della postura sul telefono con MediaPipe Pose Landmarker (modello e runtime in `vendor/`), conteggio ripetizioni, angoli e correzioni vocali in italiano. Nessuna immagine lascia il dispositivo.
+
+Non è un dispositivo medico e non sostituisce un professionista sanitario.
