@@ -197,8 +197,9 @@ function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st
 // Interfaccia
 export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
  const root=document.createElement('div');root.id='live';root.innerHTML=`
- <div class="lv-top"><div class="lv-sel"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><select id="lvMode" aria-label="Esercizio"></select></div>
- <button id="lvVoice" class="lv-b" aria-pressed="true">Voce sì</button><button id="lvFlip" class="lv-b">Gira</button><button id="lvWide" class="lv-b" hidden>Grandangolo</button><button id="lvClose" class="lv-b">Chiudi</button></div>
+ <div class="lv-top lv-top2"><button id="lvEx" class="lv-ex" aria-haspopup="dialog"><span id="lvExN">Esercizio</span><span aria-hidden="true">▾</span></button>
+ <button id="lvVoice" class="lv-i" aria-pressed="true" aria-label="Voce di Valerio">🔊</button><button id="lvFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="lvWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="lvClose" class="lv-i" aria-label="Chiudi">✕</button></div>
+ <div class="lv-pick" id="lvPick" hidden><div class="lv-pick-h"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><button id="lvPickX" class="lv-i" aria-label="Chiudi la ricerca">✕</button></div><div id="lvPL" class="lv-pl"></div></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
  <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
  <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-msg" id="lvMsg"></div></div>
@@ -206,7 +207,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let 
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=makeAnalyzer(AM()),tPrev=0,stopped=false,seen=0;
  const msg=t=>{$('#lvMsg').textContent=t||'';$('#lvMsg').style.display=t?'block':'none'};
- const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone Grandangolo: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>guide(false)};
+ const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone 0,5× in alto: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>guide(false)};
  const setMode=m=>{mode=m;an=makeAnalyzer(AM());$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
  let devId=null,cams=[];async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};if(cap.zoom&&cap.zoom.min<(tr.getSettings().zoom??1)){await tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]});msg('Grandangolo attivo: ora puoi stare più vicino.');setTimeout(()=>msg(''),2500)}const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');cams=all;$('#lvWide').hidden=all.length<3&&!cap.zoom}catch(e){}}
  async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,width:{ideal:720},height:{ideal:1280}},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
@@ -215,10 +216,14 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let 
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
  const LIST=exs?exs.filter(x=>MODE_OF[x.id]||x.mode):Object.entries(MODES).map(([k,v])=>({id:k,n:v.n,mode:k}));const modeOf=x=>x.mode||MODE_OF[x.id];
  const nz=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let curId=exId||(LIST.find(x=>modeOf(x).split(':')[0]===mode)?.id);
- const fillSel=()=>{const q=nz($('#lvQ').value.trim()).split(/\s+/).filter(Boolean);const L=LIST.filter(x=>q.every(w=>nz(x.n).includes(w)||nz(x.n).includes(w.slice(0,Math.max(3,w.length-2)))));const sel=$('#lvMode');sel.innerHTML=(L.length?L:[{id:'',n:'Nessun esercizio trovato',mode:''}]).map(x=>`<option value="${x.id}" ${x.id===curId?'selected':''}>${esc2(x.n)}</option>`).join('');if(L.length&&!L.some(x=>x.id===curId))sel.selectedIndex=-1};
- $('#lvQ').oninput=fillSel;fillSel();
- $('#lvClose').onclick=close;$('#lvMode').onchange=e=>{const x=LIST.find(y=>y.id===e.target.value);if(!x)return;curId=x.id;const [b,s2]=modeOf(x).split(':');sub=s2||'';mode='';setMode(b);$('#lvQ').value='';fillSel()};
- $('#lvVoice').onclick=e=>{voiceOn=!voiceOn;e.target.setAttribute('aria-pressed',voiceOn);e.target.textContent=voiceOn?'Voce sì':'Voce no';if(!voiceOn)speechSynthesis.cancel()};
+ const pickEx=x=>{curId=x.id;$('#lvExN').textContent=x.n;const [b,s2]=modeOf(x).split(':');sub=s2||'';setMode(b)};
+ const fillSel=()=>{const q=nz($('#lvQ').value.trim()).split(/\s+/).filter(Boolean);const L=LIST.filter(x=>q.every(w=>nz(x.n).includes(w)||nz(x.n).includes(w.slice(0,Math.max(3,w.length-2)))));
+  $('#lvPL').innerHTML=L.map(x=>`<button data-x="${x.id}" class="${x.id===curId?'on':''}">${esc2(x.n)}</button>`).join('')||'<p>Nessun esercizio trovato.</p>';
+  $('#lvPL').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const x=LIST.find(y=>y.id===b.dataset.x);$('#lvPick').hidden=true;if(x)pickEx(x)})};
+ $('#lvQ').oninput=fillSel;$('#lvEx').onclick=()=>{$('#lvQ').value='';fillSel();$('#lvPick').hidden=false;$('#lvQ').focus()};$('#lvPickX').onclick=()=>{$('#lvPick').hidden=true};
+ $('#lvExN').textContent=(LIST.find(x=>x.id===curId)||{n:MODES[mode]?.n||'Esercizio'}).n;
+ $('#lvClose').onclick=close;
+ $('#lvVoice').onclick=e=>{voiceOn=!voiceOn;e.target.setAttribute('aria-pressed',voiceOn);e.target.textContent=voiceOn?'🔊':'🔇';if(!voiceOn)speechSynthesis.cancel()};
  $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const cap=tr?.getCapabilities?.()||{};if(cap.zoom&&!cams.length){return}if(cams.length){const i=cams.findIndex(d=>d.deviceId===(devId||tr?.getSettings().deviceId));devId=cams[(i+1)%cams.length].deviceId;try{await cam();msg('Fotocamera '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(cams.find(d=>d.deviceId===devId)?.label?': '+cams.find(d=>d.deviceId===devId).label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questa fotocamera non si apre')}}};
  $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  $('#lvReset').onclick=()=>{an=makeAnalyzer(AM())};
