@@ -363,20 +363,28 @@ function pick(pat,p,vi,used){const lv=+p.livello;const ok=e=>e.p===pat&&haveEq(e
 const TPL={A:['squat','push_h','pull_v','hinge','delt','core','arms'],B:['hinge','incl','pull_h','single','delt','arms','core'],C:['single','push_v','pull_h','squat','pull_v','core','carry'],U1:['push_h','pull_v','push_v','pull_h','delt','arms','core'],L1:['squat','hinge','single','core','carry'],U2:['pull_h','push_v','pull_v','push_h','delt','arms'],L2:['hinge','single','squat','core','carry']};
 const TPLN={A:'Total body A',B:'Total body B',C:'Total body C',U1:'Parte alta A',L1:'Parte bassa A',U2:'Parte alta B',L2:'Parte bassa B',I:'Pratica interna'};
 const SCHED={1:{3:'A'},2:{1:'A',4:'B'},3:{1:'A',3:'B',5:'C'},4:{1:'U1',2:'L1',4:'U2',5:'L2'},5:{1:'U1',2:'L1',3:'I',5:'U2',6:'L2'},6:{1:'U1',2:'L1',3:'I',4:'U2',5:'L2',6:'I'},7:{1:'U1',2:'L1',3:'I',4:'U2',5:'L2',6:'I',0:'I'}};
-function dosage(p,main){const g=p.goal,lv=+p.livello;let d;
+const BLOCKS={ipe:{n:'Muscolo',d:'8-12 ripetizioni: più volume per costruire muscolo.',main:[8,12],acc:[12,15],rir:1},mix:{n:'Forza e muscolo',d:'6-10 ripetizioni: carichi medio-alti e buon volume.',main:[6,10],acc:[10,15],rir:1},str:{n:'Forza',d:'4-6 ripetizioni sui fondamentali: carichi alti, una serie in più.',main:[4,6],acc:[8,12],rir:2,plus:1}};
+function blockSeq(g){return g==='forza'?['mix','str','ipe']:['ipe','mix','str']}
+function blockKey(p,b){const q=blockSeq(p.goal);return q[(b||0)%q.length]}
+function dosage(p,main,b){const d=dosage0(p,main);if(b==null||!['forza','massa','definizione','dimagrire'].includes(p.goal))return d;const B=BLOCKS[blockKey(p,b)];const o={...d,r:[...(main?B.main:B.acc)]};if(main&&B.plus)o.s=d.s+B.plus;if(+p.livello===0&&B.plus)o.r=main?[5,8]:o.r;o.rir=Math.max(d.rir,main?B.rir:Math.max(1,B.rir));return o}
+function dosage0(p,main){const g=p.goal,lv=+p.livello;let d;
  if(g==='forza')d=main?{s:4,r:[4,6],rir:2}:{s:3,r:[8,10],rir:2};
  else if(g==='massa'||g==='definizione')d=main?{s:3,r:[6,10],rir:1}:{s:3,r:[10,15],rir:1};
  else if(g==='dimagrire')d={s:3,r:[8,12],rir:2};
  else d={s:2,r:[10,12],rir:3};
  d={...d};if(lv===0){d.s=Math.max(2,d.s-1);d.rir+=1}if(lv===2&&['forza','massa','definizione'].includes(g))d.s+=1;return d}
-function buildPlan(p,a){const pr=priorities(a);const days=Math.min(7,Math.max(1,+p.giorni||3));const nEx=p.min<=25?3:p.min<=35?4:p.min<=45?5:p.min<=65?6:7;const sched=SCHED[days];const tpls={};let vi=0;
+function buildPlan(p,a,blk=0,prev=null){const pr=priorities(a);const ban=new Set(prev?.ban||[]);const prevMain=k=>(prev?.tpls?.[k]?.ex||[]).filter(e=>e.main).map(e=>e.id);const allMain=new Set(Object.values(prev?.tpls||{}).flatMap(t=>(t.ex||[]).filter(e=>e.main).map(e=>e.id)));const days=Math.min(7,Math.max(1,+p.giorni||3));const nEx=p.min<=25?3:p.min<=35?4:p.min<=45?5:p.min<=65?6:7;const sched=SCHED[days];const tpls={};let vi=0;
  for(const k of new Set(Object.values(sched))){if(k==='I'){tpls.I={key:'I',name:TPLN.I,internal:true,open:[],ex:[],close:[]};continue}
-  const used=new Set();const ex=[];for(let pat of TPL[k]){if(ex.length>=nEx)break;let e;if(pat==='incl'){e=EX.find(x=>x.id==='incdb'&&haveEq(x,p)&&!used.has(x.id))||pick('push_h',p,vi+1,used)}else e=pick(pat,p,vi,used);if(e){used.add(e.id);const main=ex.length<2;ex.push({id:e.id,...dosage(p,main),main})}}vi++;
-  const fx=pr.flatMap(z=>FIX[z]);const fo=fx.filter(x=>IN[x].t!=='Respiro');const open=['br9090','bdj2',fo[0]||'wgs'];
-  const close=[(k==='A'||k.startsWith('U'))?'zhan':'yunshou',pr.includes('resp')?'brres':(fo[1]||'brlong')].filter((x,i,arr)=>arr.indexOf(x)===i);
+  const used=new Set([...ban]);const ex=[];const pm=prevMain(k);for(let pat of TPL[k]){if(ex.length>=nEx)break;const main=ex.length<2;let e;const keep=main&&pm[ex.length]&&EX.find(x=>x.id===pm[ex.length]&&!ban.has(x.id));if(keep&&keep.p===(pat==='incl'?'push_h':pat))e=keep;else if(pat==='incl'){e=(blk%2===0?EX.find(x=>x.id==='incdb'&&haveEq(x,p)&&!used.has(x.id)):null)||pick('push_h',p,vi+1+blk,used)}else e=pick(pat,p,main?vi:vi+blk,main?used:new Set([...used,...allMain]))||pick(pat,p,vi+blk,used);if(e){used.add(e.id);ex.push({id:e.id,...dosage(p,main,blk),main})}}vi++;
+  const fx=pr.flatMap(z=>FIX[z]);const fo=fx.filter(x=>IN[x].t!=='Respiro');const open=['br9090',blk>=1?'bdj':'bdj2',fo[0]||'wgs'];
+  const close=[(k==='A'||k.startsWith('U'))?'zhan':(blk>=2?'silk':'yunshou'),pr.includes('resp')?'brres':(fo[1]||'brlong')].filter((x,i,arr)=>arr.indexOf(x)===i);
   tpls[k]={key:k,name:TPLN[k],open,ex,close}}
  const daily=[pr.includes('resp')?'brres':'br9090',FIX[pr[0]]?.[0]||'catcow',pr.includes('equil')?'sl_bal':'zhan'];
- return{start:today(),days,sched,tpls,daily,prio:pr,meso:5,created:Date.now()}}
+ return{start:today(),days,sched,tpls,daily,prio:pr,meso:5,created:Date.now(),block:blk,bkey:blockKey(p,blk),intB:Math.min(3,blk),ban:[...ban]}}
+function weeksIn(){return S.plan?Math.floor((pd(today())-pd(S.plan.start))/864e5/7):0}
+const blockDone=()=>S.plan&&weeksIn()>=S.plan.meso;
+const blockName=P=>P?.bkey?BLOCKS[P.bkey].n:null;
+function rebuild(advance){const P=S.plan;const b=(P?.block||0)+(advance?1:0);const np=buildPlan(S.profile,lastAssess(),b,P);if(P){np.b0=P.b0||0;np.intB=Math.min(3,b-(np.b0))}if(P&&!advance){np.start=P.start;np.created=P.created}S.plan=np;save()}
 function weekNo(){if(!S.plan)return 1;const w=Math.floor((pd(today())-pd(S.plan.start))/864e5/7);return w%S.plan.meso+1}
 const isDeload=()=>S.plan&&weekNo()===S.plan.meso;
 function dayFor(ds){if(!S.plan)return null;const k=S.plan.sched[pd(ds).getDay()];return k?S.plan.tpls[k]:null}
@@ -387,9 +395,11 @@ const e1rm=(kg,r)=>kg*(1+r/30);
 function lastPerf(id){for(let i=S.sessions.length-1;i>=0;i--){const e=S.sessions[i].ex?.find(x=>x.id===id);if(e&&e.sets.some(s=>s.done))return{date:S.sessions[i].date,sets:e.sets.filter(s=>s.done)}}return null}
 function suggest(ex,d){const lp=lastPerf(ex.id);const bw=EX.find(e=>e.id===ex.id)?.bw;if(!lp)return{t:'Prima volta: scegli un carico con cui chiudi '+d.r[1]+' ripetizioni lasciandone '+d.rir+' in riserva.',kg:'',reps:''};
  const top=lp.sets.every(s=>+s.reps>=d.r[1]);const kg=Math.max(...lp.sets.map(s=>+s.kg||0));
+ const avgR=lp.sets.reduce((x,s)=>x+(+s.reps||0),0)/lp.sets.length;if(kg&&!bw&&(avgR>d.r[1]+2||avgR<d.r[0]-2)){const e=Math.max(...lp.sets.map(s=>e1rm(+s.kg||0,+s.reps||0)));const st=kg>=60?2.5:1;const nk=Math.round(e/(1+(d.r[1]+d.rir)/30)/st)*st;return{t:'Nuovo range '+d.r[0]+'-'+d.r[1]+': dai tuoi dati parti da circa '+nk+' kg.',kg:r1(nk),reps:''}}
  if(bw&&!kg)return{t:top?'Range chiuso: aggiungi 1-2 ripetizioni o una variante più difficile.':'Obiettivo: +1 ripetizione rispetto all’ultima volta.',kg:'',reps:''};
  if(top){const inc=kg>=60?2.5:kg>=20?2:1;return{t:'Range completato il '+fmtD(lp.date)+': sali a '+r1(kg+inc)+' kg e riparti da '+d.r[0]+' ripetizioni.',kg:r1(kg+inc),reps:d.r[0]}}
  return{t:'Ultima volta '+kg+' kg: stesso carico, cerca +1 ripetizione per serie.',kg,reps:''}}
+function stalled(id){const L=[];for(const s of S.sessions){const e=s.ex?.find(x=>x.id===id);if(!e)continue;const d=e.sets.filter(x=>x.done);if(!d.length)continue;const kg=Math.max(...d.map(x=>+x.kg||0));L.push(kg?Math.max(...d.map(x=>e1rm(+x.kg||0,+x.reps||0))):d.reduce((a,x)=>a+(+x.reps||0),0))}if(L.length<3)return false;const t=L.slice(-3);return Math.max(t[1],t[2])<=t[0]*1.01}
 function weekRange(off=0){const d=pd(today());const wd=(d.getDay()+6)%7;const s=new Date(d);s.setDate(d.getDate()-wd-7*off);const e=new Date(s);e.setDate(s.getDate()+7);return[s,e]}
 function minutesIn(s0,e0){let ext=0,int=0;for(const s of S.sessions){const d=pd(s.date);if(d>=s0&&d<e0){ext+=s.extMin||0;int+=s.intMin||0}}return{ext,int}}
 function streak(){const ds=new Set(S.sessions.map(s=>s.date));let n=0;const [w0]=weekRange();for(let off=0;off<52;off++){const [s,e]=weekRange(off);const has=[...ds].some(x=>{const d=pd(x);return d>=s&&d<e});if(has)n++;else if(off>0)break}return n}
@@ -399,7 +409,7 @@ Obiettivo: ${GOALS[p.goal]||'-'}. Livello: ${LEVELS[p.livello]||'-'}. Allenament
 Dolori/zone: ${(p.dolori||[]).map(z=>ZONES[z]).join(', ')||'nessuno'}. Patologie/note: ${p.patologie||'nessuna'}. Screening PAR-Q con sì: ${(p.parq||[]).length}.
 ${b?`BIA del ${b.date}: `+BIAF.filter(f=>b[f[0]]!=null).map(f=>f[1]+' '+b[f[0]]+' '+f[2]).join(', '):'Nessuna BIA.'}
 ${n?`Nutrizione stimata: ${n.kcal} kcal, proteine ${n.prot} g.`:''}
-Prontezza oggi: ${readiness(todayCheck())??'non registrata'}. Settimana ${weekNo()} di 5${isDeload()?' (scarico)':''}. Settimane consecutive di allenamento: ${streak()}.
+Prontezza oggi: ${readiness(todayCheck())??'non registrata'}. Blocco ${blkNo(S.plan)} (${blockName(S.plan)||"-"}), settimana ${weekNo()} di 5${isDeload()?' (scarico)':''}. Settimane consecutive di allenamento: ${streak()}.
 Priorità dalla valutazione: ${(S.plan?.prio||[]).map(z=>AREAS[z]).join(', ')||'-'}.
 Ultime sessioni:\n${L||'nessuna'}`}
 const VALERIO=`Sei Valerio, il coach dentro l'app Radice. Parli italiano, dai del tu, tono caldo, diretto e concreto, frasi brevi, niente emoji. Unisci forza in palestra, sguardo da osteopata (respiro, postura, catene miofasciali come mappa per scegliere gli esercizi) e pratiche orientali (qigong, tai chi, yoga, respirazione). Basati sulle evidenze: proteine 1,6-2,2 g/kg, sonno 7-9 ore, volume e vicinanza al cedimento guidano l'ipertrofia, doppia progressione. Non fai diagnosi e non prescrivi farmaci: davanti a dolore acuto, formicolii, sintomi cardiaci o segnali d'allarme rimandi a un medico o fisioterapista. Rispondi in massimo 120 parole salvo richiesta.`;
@@ -415,7 +425,9 @@ function motivate(){const p=S.profile||{};const n=p.nome?p.nome.split(' ')[0]:''
 
 /* ================= VISTE ================= */
 const after={};
-function route(){const v=(location.hash||'#oggi').slice(1);const views={oggi:vOggi,piano:vPiano,valuta:vValuta,progressi:vProg,guida:vGuida,profilo:vProfilo,sessione:vSessione,valerio:vValerio,benvenuto:vWizard};
+function migratePlan(){const P=S.plan;if(P&&P.block==null&&S.profile){P.block=1;P.b0=1;P.bkey=blockKey(S.profile,1);P.intB=0;P.ban=P.ban||[]}}
+const blkNo=P=>(P?.block||0)-(P?.b0||0)+1;
+function route(){migratePlan();const v=(location.hash||'#oggi').slice(1);const views={oggi:vOggi,piano:vPiano,valuta:vValuta,progressi:vProg,guida:vGuida,profilo:vProfilo,sessione:vSessione,valerio:vValerio,benvenuto:vWizard};
  if((!S.profile||wizMode)&&v!=='guida'){draw(vWizard(),'benvenuto');return}
  const f=views[v]?v:'oggi';draw(views[f](),f)}
 function draw(html,v){$('#app').innerHTML=html;document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===v||(v==='sessione'&&a.dataset.v==='oggi')||(v==='valuta'&&a.dataset.v==='piano')?'page':'false'));
@@ -444,7 +456,9 @@ function vOggi(){const p=S.profile;const c=todayCheck();const sc=readiness(c);co
   rec=`<span class="pill">Oggi · ${new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</span><h2 style="margin-top:10px">${esc(title)}</h2><p>${desc}</p>
   <div class="row">${S.active?'<a class="btn pri" href="#sessione">Riprendi la sessione</a>':`<button class="btn pri" data-start="${k?k.key:'D'}">Inizia</button>`}${k&&!k.internal&&!S.active?'<button class="btn" data-start="I">Solo interna</button>':''}<a class="btn" href="#piano">Altro giorno</a></div>
   ${done.length?`<p class="hint" style="margin-top:10px">Registrato oggi: ${done.map(s=>esc(s.name)).join(', ')}.</p>`:''}`}
- return `<section class="hero">
+ const nb=S.plan&&blockDone()?blockKey(p,(S.plan.block||0)+1):null;
+ const bend=nb?`<div class="glass card" style="border-color:var(--int)"><div class="valerio"><span class="orb sm"></span><div class="say"><h3 style="margin:2px 0 .3em">Blocco ${blkNo(S.plan)} finito: ${esc(blockName(S.plan))}</h3><p>Il corpo si è adattato: è il momento di cambiare stimolo. Rifai i test (15 minuti) e, se puoi, una BIA. Poi parte il blocco <b>${esc(BLOCKS[nb].n)}</b>: ${esc(BLOCKS[nb].d)} Cambio anche gli esercizi complementari e alzo la pratica interna; i fondamentali restano per misurare i progressi.</p><div class="row"><a class="btn pri" href="#valuta">Rifai i test</a><button class="btn" id="addBia2">Aggiungi BIA</button><button class="btn" id="nextBlk">Avvia subito il nuovo blocco</button></div></div></div></div>`:'';
+ return `${bend}<section class="hero">
  <div class="glass card" style="margin:0"><div class="valerio"><span class="orb"></span><div class="say"><div class="who">Valerio</div><p style="margin:.2em 0 .6em">${esc(motivate())}</p>
  <div class="row"><a class="btn sm" href="#valerio">Parla con Valerio</a><a class="btn sm" href="#valerio" id="goCheckTech">Controlla un esercizio</a></div></div></div>
  <hr style="border:0;border-top:1px solid rgba(255,255,255,.1);margin:18px 0">${rec}</div>
@@ -455,7 +469,7 @@ function vOggi(){const p=S.profile;const c=todayCheck();const sc=readiness(c);co
  ${n?`<div class="kpis"><div class="kpi glass"><div class="l">Calorie al giorno</div><div class="v">${n.kcal}<small>kcal</small></div></div><div class="kpi glass"><div class="l">Proteine</div><div class="v">${n.prot}<small>g</small></div></div><div class="kpi glass"><div class="l">Carboidrati / grassi</div><div class="v">${n.carb}<small>/ ${n.fat} g</small></div></div><div class="kpi glass"><div class="l">${b?'Grasso corporeo':'Peso'}</div><div class="v">${b?.grasso!=null?b.grasso+'<small>%</small>':curWeight()+'<small>kg</small>'}</div>${b?spark(S.bia.filter(x=>x.grasso!=null).map(x=>x.grasso)):''}</div></div>
  <p class="hint">${esc(n.why)} Metabolismo basale ${n.bmr} kcal ${n.src}, dispendio stimato ${n.tdee} kcal. Correggi guardando il peso medio settimanale.</p>`:''}
  <div class="glass card"><h3>Pratica rapida</h3><div class="row"><button class="btn sm" data-breath="ris">Respiro risonante</button><button class="btn sm" data-breath="box">Respiro quadrato</button><button class="btn sm" data-breath="lungo">Espirazione lunga</button><button class="btn sm" data-info="zhan">Zhan zhuang</button><button class="btn sm" data-info="bdj">Baduanjin</button></div></div>`}
-after.oggi=()=>{$('#doCheck')?.addEventListener('click',checkIn);$('#goCheckTech')?.addEventListener('click',()=>{valTab='tecnica'})};
+after.oggi=()=>{$('#nextBlk')?.addEventListener('click',()=>{rebuild(true);toast('Nuovo blocco: '+blockName(S.plan));location.hash='#piano'});$('#addBia2')?.addEventListener('click',()=>biaForm());$('#doCheck')?.addEventListener('click',checkIn);$('#goCheckTech')?.addEventListener('click',()=>{valTab='tecnica'})};
 
 function checkIn(){const c=todayCheck()||{sleepH:7,sleepQ:3,energy:3,doms:4,stress:3,pain:0};
  const sl=(id,l,min,max,st,v,h)=>`<label for="${id}">${l}</label><div class="slider"><input type="range" id="${id}" min="${min}" max="${max}" step="${st}" value="${v}"><output id="${id}o">${v}</output></div>${h?`<div class="hint">${h}</div>`:''}`;
@@ -471,17 +485,17 @@ function startSession(key){if(S.active){toast('Hai già una sessione aperta');lo
  if(key==='D')t={key:'D',name:'Pratica quotidiana',internal:true,open:S.plan.daily,ex:[],close:[]};
  else if(key==='I')t={key:'I',name:'Pratica interna',internal:true,open:['brres','bdj','yunshou','silk'],ex:[],close:['zhan','brlong']};
  else t=S.plan.tpls[key];
- const dl=isDeload(),y=z?.k==='giallo';
+ const dl=isDeload(),y=z?.k==='giallo';const ib=S.plan?.intB||0;
  const ex=(t.ex||[]).map(e=>{const base=EX.find(x=>x.id===e.id);let s=e.s,rir=e.rir;if(dl){s=Math.max(1,Math.round(s*.6));rir+=2}else if(y){s=Math.max(1,s-1);rir+=1}const sg=suggest(e,e);return{id:e.id,name:base.n,r:e.r,rir,main:e.main,tip:sg.t,sets:Array.from({length:s},()=>({kg:sg.kg,reps:sg.reps,rir:'',done:false}))}});
- S.active={key:t.key,name:t.name,ts:Date.now(),date:today(),ready:readiness(c),mode:dl?'scarico':(z?.k||'senza check-in'),open:(t.open||[]).map(i=>({i,d:false})),close:(t.close||[]).map(i=>({i,d:false})),ex};save();location.hash='#sessione'}
+ S.active={key:t.key,intB:ib,name:t.name,ts:Date.now(),date:today(),ready:readiness(c),mode:dl?'scarico':(z?.k||'senza check-in'),open:(t.open||[]).map(i=>({i,d:false})),close:(t.close||[]).map(i=>({i,d:false})),ex};save();location.hash='#sessione'}
 
 function vSessione(){const a=S.active;if(!a)return `<div class="glass card"><h1>Nessuna sessione in corso</h1><a class="btn pri" href="#oggi">Torna a oggi</a></div>`;
- const it=(arr,blk)=>arr.map((o,j)=>{const x=IN[o.i];return `<div class="item"><button class="chk" aria-pressed="${o.d}" aria-label="Fatto: ${esc(x.n)}" data-tick="${blk}:${j}">${o.d?'✓':''}</button><div class="tx"><b>${esc(x.n)}</b><span class="hint">${x.t} · ${x.m} min</span></div><button class="btn sm" data-info="${o.i}">Guida</button>${x.br?`<button class="btn sm" data-breath="${x.br}">Ritmo</button>`:''}</div>`}).join('');
+ const it=(arr,blk)=>arr.map((o,j)=>{const x=IN[o.i];return `<div class="item"><button class="chk" aria-pressed="${o.d}" aria-label="Fatto: ${esc(x.n)}" data-tick="${blk}:${j}">${o.d?'✓':''}</button><div class="tx"><b>${esc(x.n)}</b><span class="hint">${x.t} · ${x.m+(x.t!=='Respiro'&&x.t!=='Mobilità'?(a.intB||0):0)} min</span></div><button class="btn sm" data-info="${o.i}">Guida</button>${x.br?`<button class="btn sm" data-breath="${x.br}">Ritmo</button>`:''}</div>`}).join('');
  const exs=a.ex.map((e,i)=>{const ex=EX.find(x=>x.id===e.id);return `<div class="ex"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(e.name)}</b> ${e.main?'<span class="pill">principale</span>':''}<div class="hint">${e.sets.length} × ${e.r[0]}-${e.r[1]} rip · RIR ${e.rir} · ${PAT[ex.p]}</div></div><div class="row"><button class="btn sm" data-cue="${i}">Tecnica</button><button class="btn sm" data-film="${e.id}">Valerio guarda</button></div></div>
- <div class="last">${esc(e.tip)}</div>
+ <div class="last">${esc(e.tip)}</div>${stalled(e.id)?`<div class="note" style="margin:8px 0">Fermo da 3 sedute: il corpo si è abituato. Valerio propone una variante. <button class="btn sm" data-swap="${i}">Cambia variante</button></div>`:''}
  <div class="sets"><span class="h">#</span><span class="h">kg</span><span class="h">rip</span><span class="h">RIR</span><span class="h">ok</span>
  ${e.sets.map((s,j)=>`<span class="h">${j+1}</span><input inputmode="decimal" aria-label="kg serie ${j+1}" data-f="${i}:${j}:kg" value="${esc(s.kg)}"><input inputmode="numeric" aria-label="ripetizioni serie ${j+1}" data-f="${i}:${j}:reps" value="${esc(s.reps)}"><input inputmode="numeric" aria-label="RIR serie ${j+1}" data-f="${i}:${j}:rir" value="${esc(s.rir)}"><button class="chk" style="width:42px;height:42px" aria-pressed="${s.done}" aria-label="Serie ${j+1} fatta" data-set="${i}:${j}">${s.done?'✓':''}</button>`).join('')}</div>
- <div class="row" style="margin-top:8px"><button class="btn sm pri" data-rest="${i}">Timer ${fmtS(restFor(e))}</button><button class="btn sm" data-add="${i}">+ serie</button><button class="btn sm" data-swap="${i}">Sostituisci</button></div></div>`}).join('');
+ <div class="row" style="margin-top:8px"><button class="btn sm pri" data-rest="${i}">Timer ${fmtS(restFor(e))}</button><button class="btn sm" data-add="${i}">+ serie</button><button class="btn sm" data-swap="${i}">Sostituisci</button><button class="btn sm" data-hurt="${i}">Mi fa male</button></div></div>`}).join('');
  return `<p class="hint">${fmtD(a.date)} · prontezza ${a.ready??'n.d.'} · ${esc(a.mode)}</p><h1>${esc(a.name)}</h1>
  <div class="glass card"><h3><span class="dot" style="background:#5fd3c4"></span>Apertura interna</h3>${it(a.open,'open')}</div>
  ${a.ex.length?`<div class="glass card"><h3><span class="dot" style="background:#ff7a3d"></span>Forza esterna</h3><p class="hint">RIR = ripetizioni che avresti ancora potuto fare. Spuntando una serie parte il recupero (tempi modificabili nel Profilo).</p>${exs}</div>`:''}
@@ -497,9 +511,12 @@ after.sessione=()=>{const a=S.active;if(!a)return;
  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const e=a.ex[+b.dataset.add];const l=e.sets[e.sets.length-1]||{};e.sets.push({kg:l.kg||'',reps:l.reps||'',rir:'',done:false});save();route()});
  document.querySelectorAll('[data-film]').forEach(b=>b.onclick=()=>{const id=b.dataset.film;if(LIVE&&LMODE[id]){const i=a.ex.findIndex(e=>e.id===id);live(id,r=>{if(!r.reps)return;const s=a.ex[i]?.sets.find(x=>!x.done);if(s){s.reps=String(r.reps);s.done=true;save();route();rest(restFor(a.ex[i]))}});return}valTab='tecnica';valEx=id;location.hash='#valerio'});
  document.querySelectorAll('[data-cue]').forEach(b=>b.onclick=()=>{const e=EX.find(x=>x.id===a.ex[+b.dataset.cue].id);const d=animDef(e.id);modal(`<h2>${esc(e.n)}</h2>${d?animHtml(e.id):''}<p>${esc(e.c)}</p><p class="hint">Schema: ${PAT[e.p]}. La figura mostra il movimento di lato. Se compare dolore acuto, fermati e sostituisci l’esercizio.</p><button class="btn" data-close>Chiudi</button>`);if(d)animStop=animRun($('#sheet'),e.id)});
- document.querySelectorAll('[data-swap]').forEach(b=>b.onclick=()=>{const i=+b.dataset.swap;const cur=EX.find(x=>x.id===a.ex[i].id);const alts=EX.filter(e=>e.p===cur.p&&e.id!==cur.id&&haveEq(e,S.profile));
-  modal(`<h2>Sostituisci ${esc(cur.n)}</h2><div class="opts">${alts.map(e=>`<button class="btn" data-alt="${e.id}" style="justify-content:flex-start">${esc(e.n)}${e.av.some(z=>(S.profile.dolori||[]).includes(z))?' (zona dolente)':''}</button>`).join('')||'<p>Nessuna alternativa con la tua attrezzatura.</p>'}</div><button class="btn" data-close style="margin-top:12px">Chiudi</button>`);
-  document.querySelectorAll('[data-alt]').forEach(x=>x.onclick=()=>{const e=EX.find(y=>y.id===x.dataset.alt);a.ex[i].id=e.id;a.ex[i].name=e.n;a.ex[i].tip=suggest(a.ex[i],a.ex[i]).t;save();closeModal();route()})});
+ const swapM=(i,hurt)=>{const cur=EX.find(x=>x.id===a.ex[i].id);const ban=new Set(S.plan?.ban||[]);const alts=EX.filter(e=>e.p===cur.p&&e.id!==cur.id&&!ban.has(e.id)&&haveEq(e,S.profile));
+  modal(`<h2>${hurt?'Fa male: cambiamo esercizio':'Sostituisci '+esc(cur.n)}</h2>${hurt?`<p>Fermati su ${esc(cur.n)}: non si spinge sul dolore. Scegli una variante, la tengo anche nelle prossime sedute e tolgo questo esercizio dal piano. Se il dolore resta o è forte, fatti vedere da un medico o da un fisioterapista.</p>`:`<label class="row" style="gap:8px;margin:6px 0 12px"><input type="checkbox" id="swKeep" checked style="width:auto"> Usala anche nelle prossime sedute</label>`}<div class="opts">${alts.map(e=>`<button class="btn" data-alt="${e.id}" style="justify-content:flex-start">${esc(e.n)}${e.av.some(z=>(S.profile.dolori||[]).includes(z))?' (zona dolente)':''}</button>`).join('')||'<p>Nessuna alternativa con la tua attrezzatura.</p>'}</div><button class="btn" data-close style="margin-top:12px">Chiudi</button>`);
+  document.querySelectorAll('[data-alt]').forEach(x=>x.onclick=()=>{const e=EX.find(y=>y.id===x.dataset.alt);const old=a.ex[i].id;const keep=hurt||$('#swKeep')?.checked;a.ex[i].id=e.id;a.ex[i].name=e.n;a.ex[i].tip=suggest(a.ex[i],a.ex[i]).t;
+   if(keep&&S.plan?.tpls?.[a.key]){const te=S.plan.tpls[a.key].ex.find(z=>z.id===old);if(te)te.id=e.id}if(hurt&&S.plan){S.plan.ban=[...new Set([...(S.plan.ban||[]),old])];for(const k in S.plan.tpls)for(const te of S.plan.tpls[k].ex||[])if(te.id===old)te.id=e.id}
+   save();closeModal();toast(keep?'Variante salvata nel piano':'Sostituito per oggi');route()})};
+ document.querySelectorAll('[data-swap]').forEach(b=>b.onclick=()=>swapM(+b.dataset.swap,false));document.querySelectorAll('[data-hurt]').forEach(b=>b.onclick=()=>swapM(+b.dataset.hurt,true));
  const keep=()=>{a.rpe=$('#sRpe').value;a.pain=$('#sPain').value;a.note=$('#sNote').value;save()};['#sRpe','#sPain','#sNote'].forEach(s=>$(s).onchange=keep);
  $('#sEnd').onclick=()=>{keep();const min=Math.max(1,Math.round((Date.now()-a.ts)/60000));const intMin=[...a.open,...a.close].filter(o=>o.d).reduce((t,o)=>t+IN[o.i].m,0);const internal=!a.ex.length;
   const s={id:'s_'+a.ts,ts:a.ts,date:a.date,key:a.key,name:a.name,ready:a.ready,mode:a.mode,min,intMin:internal?Math.max(intMin,min):Math.min(intMin,min),extMin:internal?0:Math.max(0,min-intMin),rpe:num(a.rpe),pain:a.pain===''||a.pain==null?null:num(a.pain),note:a.note||'',open:a.open,close:a.close,ex:a.ex.map(e=>({id:e.id,name:e.name,r:e.r,rir:e.rir,sets:e.sets})),upd:Date.now()};
@@ -514,14 +531,14 @@ function vPiano(){if(!S.plan)return `<div class="glass card"><h1>Il piano</h1><p
  <p><b>Apertura:</b> ${t.open.map(i=>esc(IN[i].n)).join(' · ')}</p>
  <div class="scroll"><table><thead><tr><th>Esercizio</th><th>Serie</th><th>Rip</th><th>RIR</th></tr></thead><tbody>${t.ex.map(e=>`<tr><td>${esc(EX.find(x=>x.id===e.id).n)}</td><td>${e.s}</td><td>${e.r[0]}-${e.r[1]}</td><td>${e.rir}</td></tr>`).join('')}</tbody></table></div>
  <p><b>Chiusura:</b> ${t.close.map(i=>esc(IN[i].n)).join(' · ')}</p><button class="btn sm pri" data-start="${t.key}">Inizia ora</button></details>`).join('');
- return `<h1>Il tuo piano</h1><p>${P.days} ${P.days===1?'allenamento':'allenamenti'} a settimana, ciclo di ${P.meso} settimane: 4 di progressione e 1 di scarico. Sei alla settimana <b>${weekNo()}</b>${isDeload()?' (scarico)':''}.</p>
+ return `<h1>Il tuo piano</h1>${P.bkey?`<p><span class="pill">Blocco ${blkNo(P)} · ${esc(BLOCKS[P.bkey].n)}</span> <span class="hint">${esc(BLOCKS[P.bkey].d)}</span></p>`:''}<p>${P.days} ${P.days===1?'allenamento':'allenamenti'} a settimana, blocchi di ${P.meso} settimane: 4 di progressione e 1 di scarico. ${blockDone()?'<b>Blocco finito</b>: rifai i test per passare al prossimo.':`Sei alla settimana <b>${weekNo()}</b>${isDeload()?' (scarico)':''}.`}${P.bkey?` Prossimo blocco: ${esc(BLOCKS[blockKey(S.profile,(P.block||0)+1)].n)}.`:''}</p>
  <div class="glass card"><div class="week">${week}</div></div>
  <div class="glass card"><h3>Priorità dalla valutazione</h3>${P.prio.length?P.prio.map(z=>`<p><b>${AREAS[z]}</b> <span class="hint">· ${CHAIN[z]}</span><br>${FIX[z].map(i=>`<button class="btn sm" data-info="${i}">${esc(IN[i].n)}</button>`).join(' ')}</p>`).join(''):'<p>Nessuna area debole: il piano lavora in modo equilibrato.</p>'}
  <p><b>Pratica quotidiana, anche nei giorni di riposo:</b><br>${P.daily.map(i=>`<button class="btn sm" data-info="${i}">${esc(IN[i].n)}</button>`).join(' ')}</p><a class="btn sm" href="#valuta">Rivedi la valutazione</a></div>
  <h2>Le sedute</h2>${tp}
- <div class="glass card"><h3>Come progredisci</h3><p>Doppia progressione: quando chiudi tutte le serie al massimo del range con la riserva indicata, l’app propone più carico e riparti dal basso del range. Prontezza gialla: una serie in meno. Prontezza rossa: la seduta diventa interna.</p>
+ <div class="glass card"><h3>Come progredisci</h3><p>Doppia progressione: quando chiudi tutte le serie al massimo del range con la riserva indicata, l’app propone più carico e riparti dal basso del range. Prontezza gialla: una serie in meno. Prontezza rossa: la seduta diventa interna.</p><p><b>Il piano cambia nel tempo.</b> Ogni 5 settimane cambia il blocco (muscolo, forza e muscolo, forza) e ruotano gli esercizi complementari; i fondamentali restano per misurare i progressi. Se un esercizio resta fermo per 3 sedute Valerio propone una variante; se fa male lo sostituisce nel piano. A fine blocco: test, BIA e piano adattato, con pratica interna più lunga e nuove forme.</p>
  <div class="row"><button class="btn" id="regen">Rigenera il piano</button><a class="btn" href="#profilo">Modifica profilo</a></div></div>`}
-after.piano=()=>{$('#regen')?.addEventListener('click',()=>{S.plan=buildPlan(S.profile,lastAssess());save();toast('Piano rigenerato');route()})};
+after.piano=()=>{$('#regen')?.addEventListener('click',()=>{rebuild(false);toast('Piano rigenerato');route()})};
 
 function vValuta(){const a=lastAssess();const sc=a?areaScores(a):null;
  const res=a?`<div class="glass card"><h2>Mappa funzionale</h2><p class="hint">Valutazione del ${fmtD(a.date)}. In arancione le priorità.</p>
@@ -540,7 +557,7 @@ after.valuta=()=>{$('#goPost').onclick=()=>{valTab='tecnica';valEx='postura';loc
  const collect=()=>{const r={},pain=[];for(const t of TESTS){if(t.num){const el=$('#t-'+t.id);const v=el?num(el.value):null;if(v!=null)r[t.id]=v}else{const c=document.querySelector(`input[name="t-${t.id}"]:checked`);if(c)r[t.id]=+c.value}if($('#p-'+t.id)?.checked)pain.push(t.id)}return{r,pain}};
  let tmo;const auto=()=>{clearTimeout(tmo);tmo=setTimeout(()=>{if(!$('#aSave'))return;S.adraft=collect();save();showSaved()},500)};$('#app').oninput=auto;$('#app').onchange=auto;
  $('#aSave')?.addEventListener('click',()=>{clearTimeout(tmo);const {r,pain}=collect();
- if(Object.keys(r).length<5)return toast('Completa almeno 5 test');S.assess.push({date:today(),r,pain});S.adraft=null;S.plan=buildPlan(S.profile,lastAssess());save();toast('Piano creato');location.hash='#piano'})};
+ if(Object.keys(r).length<5)return toast('Completa almeno 5 test');S.assess.push({date:today(),r,pain});S.adraft=null;const adv=!!S.plan&&blockDone();if(S.plan)rebuild(adv);else{S.plan=buildPlan(S.profile,lastAssess(),0,null);save()}toast(adv?'Nuovo blocco: '+blockName(S.plan):'Piano creato');location.hash='#piano'})};
 
 /* ---------- VALERIO ---------- */
 let valTab='coach',valEx=null,chat=[],ctl=null,frames=[];
@@ -877,7 +894,7 @@ after.benvenuto=()=>{const st=STEPS[W.step](W.d);st.live?.();
   const d=W.d;const eq=d.luogo.includes('palestra')?['palestra']:[...new Set([...d.eq,'corpo'])];
   S.profile={nome:d.nome,foto:d.foto,eta:d.eta,alt:d.alt,peso:d.peso,sesso:d.sesso,goal:d.goal,livello:d.parq.length?'0':d.livello,giorni:d.giorni,min:d.min,luogo:d.luogo,eq,dolori:d.dolori,patologie:d.patologie,parq:d.parq,red:d.red,orient:d.orient};
   if(d.bia){S.bia=S.bia.filter(x=>x.date!==d.bia.date);S.bia.push(d.bia)}if(d.peso&&!S.body.some(b=>b.date===today()))S.body.push({date:today(),kg:d.peso});
-  const had=!!S.plan;if(had)S.plan=buildPlan(S.profile,lastAssess());wizMode=false;S.draft=null;save();toast(had?'Profilo aggiornato':'Benvenuto '+d.nome);location.hash=had?'#piano':'#valuta';route()}};
+  const had=!!S.plan;if(had)rebuild(false);wizMode=false;S.draft=null;save();toast(had?'Profilo aggiornato':'Benvenuto '+d.nome);location.hash=had?'#piano':'#valuta';route()}};
 
 function vProfilo(){const p=S.profile;W.d={...W.d,...p,bia:lastBia()};
  return `<h1>Profilo</h1><div class="glass card"><div class="row">${p.foto?`<img class="photo" src="${esc(p.foto)}" alt="">`:''}<div><h2 style="margin:0">${esc(p.nome)}</h2><p class="hint">${esc(p.eta)} anni · ${esc(p.alt)} cm · ${esc(curWeight())} kg · ${esc(GOALS[p.goal])}</p></div></div>
