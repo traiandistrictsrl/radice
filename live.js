@@ -54,7 +54,7 @@ export const NEED={squat:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e cav
  press:{req:[],opt:[],lbl:'spalle, gomiti e polsi',place:'Telefono di fronte a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  plank:{req:['s','h'],opt:['a','k'],lbl:'spalla, anca e ginocchio o caviglia',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
  raise:{req:[],opt:[],lbl:'spalle, gomiti e anche',place:'Telefono di fronte a te, in verticale, a 1,5-2 metri: dalla testa alle anche.'},
- curl:{req:['s','e','w'],opt:['h'],lbl:'spalla, gomito e polso',place:'Telefono di lato a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
+ curl:{req:['s','e','w','h'],opt:[],lbl:'spalla, gomito e polso',place:'Telefono di lato a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  bench:{req:['s','e','w','h'],opt:[],lbl:'spalla, gomito, polso e anca',place:'Telefono di lato alla panca, all’altezza della panca, a 1,5-2 metri: dalla testa alle anche.'},
  row:{req:['s','e','w','h'],opt:['k','a'],lbl:'spalla, gomito, polso e anca',place:'Telefono di lato, all’altezza delle anche, a 1,5-2 metri.'},
  pull:{req:[],opt:[],lbl:'testa, spalle, gomiti e polsi',place:'Telefono davanti a te, in verticale, a 2 metri, inclinato in su se serve: mani e testa sempre nell’inquadratura.'},
@@ -77,8 +77,8 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
  const mark=(pairs,lvl,ms=1300)=>{const u=performance.now()+ms;for(const [a,b] of pairs){const k=key(a,b);const o=st.bad[k];if(!o||o.until<performance.now()||o.lvl<=lvl)st.bad[k]={lvl,until:u}}};
  const issue=(k,t,lvl=1,pairs=[])=>{st.issues[k]=(st.issues[k]||0)+1;st.cue=t;st.cueLvl=Math.max(st.cueLvl,lvl);if(pairs.length)mark(pairs,lvl);say(t,k,lvl>1?2600:4500)};
  const side=p=>{const sc=ids=>ids.reduce((t,i)=>t+(p[i]?.visibility||0),0);const l=sc([L.lh,L.lk,L.la,L.ls,L.le,L.lw]),r=sc([L.rh,L.rk,L.ra,L.rs,L.re,L.rw]);return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la,ear:7}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra,ear:8}};
- const repDone=(extra)=>{st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();};
- const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>!vv(p,S[k]));
+ const repDone=(extra)=>{const nw=performance.now();if(st.lastRep&&nw-st.lastRep<700)return;st.lastRep=nw;st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();};
+ const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>(p[S[k]]?.visibility??0)<.6);
  const sev=(x,o,r)=>x>=r?2:x>=o?1:0;
  return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length)return{need:true,miss};
   if(mode==='squat'||mode==='lunge'){
@@ -221,12 +221,12 @@ export async function openLive({mode='squat',onSave}={}){let sub=String(mode).sp
  $('#lvSave').onclick=()=>{const s=an.st;const r={mode,name:MODES[mode].n,reps:s.reps,secs:Math.round(s.holdOk/1000),depths:s.depths.map(Math.round),issues:{...s.issues},seen};if(seen<15||(!r.reps&&r.secs<3)){msg(seen<15?'Non ti ho visto: nessun dato salvato.':'Nessuna ripetizione registrata: non salvo niente.');say('Non ho registrato niente','end',0);setTimeout(close,2200);return}onSave?.(r);say('Serie salvata. Ottimo lavoro.','end',0);close()};
  setMode(mode);
  try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
- try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}
+ try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
   const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   let res;try{res=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);
   const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';return}seen++;
   const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);const S=an.side(p),N=NEED[mode];
-  $('#lvP').innerHTML=[...N.req.map(k=>[k,1]),...N.opt.map(k=>[k,0])].map(([k,r])=>`<span class="${vv(p,S[k])?'ok':r?'no':'op'}">${PTN[k]}${r?'':' (facoltativo)'}</span>`).join('');
+  $('#lvP').innerHTML=N.req.map(k=>[k,1]).map(([k,r])=>`<span class="${(p[S[k]]?.visibility??0)>=.6?'ok':r?'no':'op'}">${PTN[k]}${r?'':' (facoltativo)'}</span>`).join('');
   if(out.need){const t='Non vedo '+out.miss.map(k=>PTN[k]).join(', ');$('#lvCue').textContent=t;$('#lvCue').className='lv-cue l1';say(t+'. '+(N.place.split('.')[0])+'.','need',8000);return}
   const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;if(s.cue){$('#lvCue').textContent=s.cue;$('#lvCue').className='lv-cue l'+s.cueLvl;an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800){$('#lvCue').textContent='';$('#lvCue').className='lv-cue'}
   $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${Math.round(x)}${k==='Oscillazione'?'':'°'}</b></span>`).join('')};
