@@ -71,16 +71,22 @@ export const NEED={squat:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e cav
 for(const k in MODES)MODES[k].tip=NEED[k].place;
 const PTN={s:'spalla',e:'gomito',w:'polso',h:'anca',k:'ginocchio',a:'caviglia',ear:'orecchio'};
 const V=.45;const vv=(p,i)=>(p[i]?.visibility??0)>V;
-export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{},bad:{},cueLvl:0};
+const JN={7:'testa',8:'testa',11:'spalla',12:'spalla',13:'gomito',14:'gomito',15:'polso',16:'polso',23:'anca',24:'anca',25:'ginocchio',26:'ginocchio',27:'caviglia',28:'caviglia'};
+const SEGN={'spalla-gomito':'braccio','gomito-polso':'avambraccio','spalla-anca':'busto e schiena','anca-ginocchio':'coscia e anca','ginocchio-caviglia':'ginocchio e gamba','spalla-spalla':'linea delle spalle','anca-anca':'bacino','testa-spalla':'collo e testa'};
+function segName(a,b){const x=JN[a],y=JN[b];if(!x||!y)return null;return SEGN[x+'-'+y]||SEGN[y+'-'+x]||null}
+const repScore=iss=>Math.max(30,100-Object.values(iss).reduce((t,l)=>t+(l>1?25:12),0));
+export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{},bad:{},cueLvl:0,txt:{},where:{},pend:{},log:[],_dl:0,_vl:0};
  const sm=(k,v)=>{st.ema[k]=st.ema[k]==null?v:st.ema[k]*.6+v*.4;return st.ema[k]};
  const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
  const mark=(pairs,lvl,ms=1300)=>{const u=performance.now()+ms;for(const [a,b] of pairs){const k=key(a,b);const o=st.bad[k];if(!o||o.until<performance.now()||o.lvl<=lvl)st.bad[k]={lvl,until:u}}};
- const issue=(k,t,lvl=1,pairs=[])=>{st.issues[k]=(st.issues[k]||0)+1;st.cue=t;st.cueLvl=Math.max(st.cueLvl,lvl);if(pairs.length)mark(pairs,lvl);say(t,k,lvl>1?2600:4500)};
+ const issue=(k,t,lvl=1,pairs=[])=>{st.issues[k]=(st.issues[k]||0)+1;st.txt[k]=t;st.pend[k]=Math.max(st.pend[k]||0,lvl);const w=st.where[k]||(st.where[k]=[]);for(const [a,b] of pairs){const n=segName(a,b);if(n&&!w.includes(n))w.push(n)}st.lvMax=st.lvMax||{};st.lvMax[k]=Math.max(st.lvMax[k]||0,lvl);st.cue=t;st.cueLvl=Math.max(st.cueLvl,lvl);if(pairs.length)mark(pairs,lvl);say(t,k,lvl>1?2600:4500)};
  const side=p=>{const sc=ids=>ids.reduce((t,i)=>t+(p[i]?.visibility||0),0);const l=sc([L.lh,L.lk,L.la,L.ls,L.le,L.lw]),r=sc([L.rh,L.rk,L.ra,L.rs,L.re,L.rw]);return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la,ear:7}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra,ear:8}};
- const repDone=(extra)=>{const nw=performance.now();if(st.lastRep&&nw-st.lastRep<700)return;st.lastRep=nw;st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();};
+ const repDone=(extra)=>{const nw=performance.now();if(st.lastRep&&nw-st.lastRep<700)return;st.lastRep=nw;st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();
+  const rec={n:st.reps,dur:+((nw-(st.prevRep||st.t0||nw))/1000).toFixed(1),depth:st.depths.length>st._dl?Math.round(st.depths.at(-1)):null,con:st.vel?.length>st._vl?+st.vel.at(-1).toFixed(2):null,iss:{...st.pend}};
+  st._dl=st.depths.length;st._vl=st.vel?.length||0;st.pend={};st.prevRep=nw;rec.score=repScore(rec.iss);st.log.push(rec)};
  const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>(p[S[k]]?.visibility??0)<.6);
  const sev=(x,o,r)=>x>=r?2:x>=o?1:0;
- return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}
+ return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}st.t0??=performance.now();
   if(mode==='squat'||mode==='lunge'){
    const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};let torso=null;if(vv(p,S.s)){torso=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);m.Busto=torso}
    if(st.phase==='up'&&knee<140){st.phase='down';st.min=999}
@@ -187,6 +193,7 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
    if(wr<sh-.03||wr>hp){good=false;issue('arms','Braccia a cerchio all’altezza del petto',wr<sh-.08||wr>hp+.05?2:1,ARM)}
    if(sway>12)issue('sway','Radica i piedi, lascia scendere il peso',sway>20?2:1,LEG);
    st.hold+=dt;if(good)st.holdOk+=dt;const s=Math.floor(st.holdOk/1000);if(s&&s%30===0)say(['Respira con l’addome','Spalle morbide, testa sospesa','Lascia andare le tensioni'][(s/30)%3|0],'t'+s,0)}
+  if(!st.lbl){const k0=Object.keys(m)[0];if(k0)st.lbl=k0}
   return{m}}}}
 const COL=['rgba(95,211,196,.95)','#ff9f1c','#ff3b30'];
 function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st.bad;const lv=(a,b)=>{const k=a<b?a+'-'+b:b+'-'+a;const o=bad[k];return o&&o.until>now?o.lvl:0};
@@ -199,7 +206,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let 
  const root=document.createElement('div');root.id='live';root.innerHTML=`
  <div class="lv-top lv-top2"><button id="lvEx" class="lv-ex" aria-haspopup="dialog"><span id="lvExN">Esercizio</span><span aria-hidden="true">▾</span></button>
  <button id="lvVoice" class="lv-i" aria-pressed="true" aria-label="Voce di Valerio">🔊</button><button id="lvFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="lvWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="lvClose" class="lv-i" aria-label="Chiudi">✕</button></div>
- <div class="lv-pick" id="lvPick" hidden><div class="lv-pick-h"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><button id="lvPickX" class="lv-i" aria-label="Chiudi la ricerca">✕</button></div><div id="lvPL" class="lv-pl"></div></div>
+ <div class="lv-pick" id="lvPick" hidden><div class="lv-pick-h"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><button id="lvPickX" class="lv-i" aria-label="Chiudi la ricerca">✕</button></div><div id="lvPL" class="lv-pl"></div><p class="va-small" style="text-align:center">Valerio dal vivo · versione 24</p></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
  <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
  <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-msg" id="lvMsg"></div></div>
@@ -227,11 +234,20 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let 
  $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const cap=tr?.getCapabilities?.()||{};if(cap.zoom&&!cams.length){return}if(cams.length){const i=cams.findIndex(d=>d.deviceId===(devId||tr?.getSettings().deviceId));devId=cams[(i+1)%cams.length].deviceId;try{await cam();msg('Fotocamera '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(cams.find(d=>d.deviceId===devId)?.label?': '+cams.find(d=>d.deviceId===devId).label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questa fotocamera non si apre')}}};
  $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  $('#lvReset').onclick=()=>{an=makeAnalyzer(AM())};
- $('#lvSave').onclick=()=>{const s=an.st;const r={mode,name:MODES[mode].n,reps:s.reps,secs:Math.round(s.holdOk/1000),depths:s.depths.map(Math.round),issues:{...s.issues},seen};if(seen<15||(!r.reps&&r.secs<3)){msg(seen<15?'Non ti ho visto: nessun dato salvato.':'Nessuna ripetizione registrata: non salvo niente.');say('Non ho registrato niente','end',0);setTimeout(close,2200);return}onSave?.(r);say('Serie salvata. Ottimo lavoro.','end',0);close()};
+ let paused=false;
+ const showRep=()=>{const s=an.st;const ex=LIST.find(x=>x.id===curId);const R=buildReport(s,mode,ex?.n);paused=true;
+  const o=document.createElement('div');o.className='lv-rep';o.innerHTML=`<div class="lv-rep-h"><b>Rapporto della serie</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body">${reportHtml(R)}</div><div class="lv-rep-b"><button class="lv-b" id="lrNew">Nuova serie</button><button class="lv-b lv-pri" id="lrSave">Salva nello storico</button></div>`;root.appendChild(o);
+  say(R.bad.length?'Serie finita. '+R.tip:'Serie finita. Ottimo lavoro, nessun errore.','end',0);
+  const rec={mode,exId:curId,name:R.name,reps:s.reps,secs:R.secs,depths:s.depths.map(Math.round),issues:{...s.issues},seen,report:{score:R.score,loss:R.loss??null,lossSrc:R.lossSrc||null,rir:R.rir||null,lbl:R.lbl,depthAvg:R.depthAvg??null,durAvg:R.durAvg??null,hold:R.hold,tot:R.tot,log:R.log.map(r=>({n:r.n,depth:r.depth,con:r.con,dur:r.dur,score:r.score,iss:Object.keys(r.iss).map(k=>shortT(R,k))})),good:R.good,bad:R.bad.map(x=>({t:x.t,lvl:x.lvl,n:x.n,reps:x.reps,where:x.where})),romVar:!!R.romVar,depthSd:R.depthSd??null,tip:R.tip}};
+  let saved=false;const doSave=()=>{if(!saved){saved=true;onSave?.(rec)}};
+  o.querySelector('#lrSave').onclick=()=>{doSave();say('Serie salvata.','end',0);close()};
+  o.querySelector('#lrNew').onclick=()=>{doSave();o.remove();an=makeAnalyzer(AM());seen=0;paused=false;say('Salvata. Pronto per la prossima serie.','end',0)};
+  o.querySelector('#lrX').onclick=()=>{o.remove();paused=false}};
+ $('#lvSave').onclick=()=>{const s=an.st;const secs=Math.round(s.holdOk/1000);if(seen<15||(!s.reps&&secs<3)){msg(seen<15?'Non ti ho visto: nessun dato da analizzare.':'Nessuna ripetizione registrata: niente da analizzare.');say('Non ho registrato niente','end',0);setTimeout(()=>msg(''),2500);return}showRep()};
  setMode(mode);
  try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
-  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
+  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(paused||v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   let res;try{res=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);
   const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';an.st.phase='up';an.st.okRun=0;return}seen++;if(seen===1)msg('');
   const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);const S=an.side(p),N=NEED[mode];
@@ -240,6 +256,57 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let 
   const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;if(s.cue){$('#lvCue').textContent=s.cue;$('#lvCue').className='lv-cue l'+s.cueLvl;an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800){$('#lvCue').textContent='';$('#lvCue').className='lv-cue'}
   $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${Math.round(x)}${k==='Oscillazione'?'':'°'}</b></span>`).join('')};
  raf=requestAnimationFrame(loop)}
+
+// ================= Rapporto di fine serie (Valerio dal vivo) =================
+export function buildReport(st,mode,name){const hold=MODES[mode]?.kind==='hold';const log=st.log||[];const N=log.length;
+ const R={mode,name:name||MODES[mode]?.n||mode,hold,reps:st.reps,secs:Math.round((st.holdOk||0)/1000),tot:Math.round((st.hold||0)/1000),lbl:st.lbl||'Angolo',log};
+ const keys=Object.keys(st.issues||{});
+ const per=k=>log.filter(r=>r.iss[k]).map(r=>r.n);
+ R.issues=keys.map(k=>({k,t:st.txt?.[k]||k,lvl:st.lvMax?.[k]||1,where:st.where?.[k]||[],reps:per(k),n:hold?st.issues[k]:per(k).length})).filter(x=>x.n>0).sort((a,b)=>b.lvl-a.lvl||b.n-a.n);
+ if(hold){const q=R.tot?R.secs/R.tot:0;R.score=Math.round(Math.max(0,Math.min(100,q*100)))}
+ else R.score=N?Math.round(log.reduce((t,r)=>t+r.score,0)/N):0;
+ const dd=log.map(r=>r.depth).filter(x=>x!=null);if(dd.length){const m=dd.reduce((a,b)=>a+b,0)/dd.length;R.depthAvg=Math.round(m);R.depthSd=Math.round(Math.sqrt(dd.reduce((a,b)=>a+(b-m)**2,0)/dd.length))}
+ const cc=log.map(r=>r.con).filter(x=>x!=null&&x>0);
+ if(cc.length>=3){const best=Math.min(...cc.slice(0,3));R.loss=Math.max(0,Math.round((1-best/cc.at(-1))*100));R.lossSrc='salita'}
+ else{const du=log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length>=4){const a=(du[0]+du[1])/2,b=(du.at(-1)+du.at(-2))/2;R.loss=Math.max(0,Math.round((1-a/b)*100));R.lossSrc='durata'}}
+ if(R.loss!=null)R.rir=rirFromLoss(R.loss);
+ const du=log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length)R.durAvg=+(du.reduce((a,b)=>a+b,0)/du.length).toFixed(1);
+ // dove hai fatto bene
+ const good=[],bad=[];const clean=log.filter(r=>!Object.keys(r.iss).length).length;
+ if(hold){if(R.score>=85)good.push(`Posizione tenuta bene per ${R.secs} secondi su ${R.tot}.`);else if(R.secs)good.push(`${R.secs} secondi in buona posizione.`)}
+ else{if(N&&clean===N)good.push(`Tecnica pulita in tutte le ${N} ripetizioni.`);else if(clean)good.push(`${clean} ripetizioni su ${N} senza errori.`);
+  if(R.depthSd!=null&&dd.length>=3&&R.depthSd<=6)good.push(`Ampiezza costante: ${R.lbl.toLowerCase()} sempre intorno a ${R.depthAvg}° (±${R.depthSd}°).`);
+  if(R.loss!=null&&R.loss<20)good.push('Hai mantenuto la velocità fino alla fine.');
+  if(R.durAvg!=null&&R.durAvg>=2&&R.durAvg<=5)good.push(`Ritmo controllato: circa ${R.durAvg} s a ripetizione.`)}
+ for(const x of R.issues)bad.push(x);
+ if(!hold&&R.depthSd!=null&&dd.length>=3&&R.depthSd>10)R.romVar=true;
+ const late=!hold&&N>=4&&R.issues.length&&R.issues.reduce((t,x)=>t+x.reps.filter(n=>n>N*2/3).length,0)>R.issues.reduce((t,x)=>t+x.reps.filter(n=>n<=N/3).length,0)*2;R.late=!!late;
+ R.good=good;R.bad=bad;
+ // consiglio di Valerio
+ const top=R.issues[0];let tip;
+ if(late)tip='Gli errori arrivano nelle ultime ripetizioni: è la fatica. Nella prossima serie fermati una o due ripetizioni prima, oppure togli circa il 5% di carico.';
+ else if(top)tip=`Nella prossima serie pensa a una cosa sola: ${top.t.charAt(0).toLowerCase()+top.t.slice(1)}${/[.!]$/.test(top.t)?'':'.'}`;
+ else if(R.romVar)tip='Cerca la stessa ampiezza in ogni ripetizione: scegli un punto di arrivo e toccalo sempre.';
+ else if(R.loss!=null&&R.loss<20&&!hold)tip='Serie pulita e veloce fino in fondo: se ti restavano 3 o più ripetizioni, la prossima volta aggiungi una ripetizione o un po’ di carico.';
+ else tip=hold?'Ottimo controllo. La prossima volta prova ad aggiungere qualche secondo.':'Serie pulita. Continua così e alza le ripetizioni prima del carico (doppia progressione).';
+ R.tip=tip;return R}
+
+function bars(vals,{max,cls,fmt,unit,title}){const W=300,H=96,n=vals.length;if(!n)return'';const bw=Math.min(28,(W-8)/n-4),gap=(W-n*bw)/(n+1);const mx=max||Math.max(...vals.filter(v=>v!=null),1);
+ return `<svg viewBox="0 0 ${W} ${H+18}" class="lr-ch" role="img" aria-label="${title}">${vals.map((v,i)=>{if(v==null)return'';const h=Math.max(3,(v/mx)*(H-16)),x=gap+i*(bw+gap),y=H-h;return `<g><title>Rip. ${i+1}: ${fmt(v)}${unit}</title><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" class="${cls?cls(v):'n'}"/><text x="${(x+bw/2).toFixed(1)}" y="${(y-4).toFixed(1)}" text-anchor="middle">${fmt(v)}</text><text x="${(x+bw/2).toFixed(1)}" y="${H+14}" text-anchor="middle" class="ax">${i+1}</text></g>`}).join('')}<line x1="0" x2="${W}" y1="${H}" y2="${H}" class="bl"/></svg>`}
+const sc=v=>v>=85?'g':v>=70?'y':'r';
+export function reportHtml(R){const L=R.log;const issLbl={};
+ const kpi=(v,l)=>`<div class="lr-k"><b>${v}</b><span>${l}</span></div>`;
+ const hasCon=L.some(r=>r.con!=null);
+ return `<div class="va-card va-head"><div class="va-score" style="--p:${R.score}%"><b>${R.score}</b><small>/100</small></div><div><h3>${esc2(R.name)}</h3><p>${R.hold?`${R.secs} s in buona posizione su ${R.tot} s`:`${R.reps} ripetizioni`}${R.loss!=null?` · calo di velocità ${R.loss}%`:''}</p>${R.rir?`<p class="va-small">Ripetizioni in riserva, stima${R.lossSrc==='durata'?' grezza dai tempi':' dalla velocità di salita'}: ${R.rir}.</p>`:''}</div></div>
+ <div class="lr-kpis">${R.hold?kpi(R.secs+' s','tenuti bene')+kpi(R.tot+' s','totali')+kpi(R.issues.length,'tipi di errore'):kpi(R.reps,'ripetizioni')+kpi(L.filter(r=>!Object.keys(r.iss).length).length,'senza errori')+(R.depthAvg!=null?kpi(R.depthAvg+'°',R.lbl.toLowerCase()+' medio'):'')+(R.durAvg!=null?kpi(R.durAvg+' s','per ripetizione'):'')}</div>
+ ${!R.hold&&L.length?`<div class="va-card"><h3>Punti per ripetizione</h3>${bars(L.map(r=>r.score),{max:100,cls:sc,fmt:v=>v,unit:' punti',title:'Punti per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>85 e oltre <i class="y"></i>70-84 <i class="r"></i>sotto 70</p></div>
+ <div class="va-card"><h3>${hasCon?'Tempo di salita':'Durata di ogni ripetizione'}</h3>${bars(L.map((r,i)=>hasCon?r.con:(i?r.dur:null)),{fmt:v=>(+v).toFixed(1),unit:' s',title:'Tempi per ripetizione'})}<p class="va-small">${hasCon?'Se la salita si allunga, stai rallentando: è il segnale della fatica.':'Barre che crescono verso la fine = stai rallentando. La prima ripetizione non ha un tempo di riferimento.'}</p></div>
+ <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${esc2(R.lbl)}</th><th>${hasCon?'Salita':'Durata'}</th><th>Errori</th><th>Punti</th></tr>${L.map((r,i)=>`<tr><td>${r.n}</td><td>${r.depth!=null?r.depth+'°':'–'}</td><td>${hasCon?(r.con!=null?r.con+' s':'–'):(i?r.dur+' s':'–')}</td><td class="lr-e">${Object.entries(r.iss).map(([k,l])=>`<span class="${l>1?'r':'y'}">${esc2(shortT(R,k))}</span>`).join(' ')||'<span class="g">nessuno</span>'}</td><td><b class="${sc(r.score)}">${r.score}</b></td></tr>`).join('')}</table></div>`:''}
+ <div class="va-card"><h3>Dove hai fatto bene</h3>${R.good.length?`<ul>${R.good.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:'<p class="va-small">Questa volta niente da segnalare in positivo: la prossima andrà meglio.</p>'}</div>
+ <div class="va-card"><h3>Dove puoi migliorare</h3>${R.bad.length||R.romVar?`<ul>${R.bad.map(x=>`<li><b class="${x.lvl>1?'lr-r':'lr-y'}">${x.lvl>1?'Da correggere':'Attenzione'}</b> ${esc2(x.t)}<br><span class="va-small">${R.hold?x.n+' segnalazioni':`${x.n} su ${R.reps} ripetizioni (${x.reps.slice(0,8).join(', ')}${x.reps.length>8?'…':''})`}${x.where.length?' · dove: '+esc2(x.where.join(', ')):''}</span></li>`).join('')}${R.romVar?`<li><b class="lr-y">Attenzione</b> Ampiezza variabile tra le ripetizioni (±${R.depthSd}°).</li>`:''}</ul>`:'<p>Nessun errore rilevato. Ottimo lavoro.</p>'}</div>
+ <div class="va-card lr-tip"><div class="orb" aria-hidden="true"></div><div><h3>Il consiglio di Valerio</h3><p>${esc2(R.tip)}</p></div></div>
+ <p class="va-small">Misure dalla fotocamera: indicative, non da strumento. Con dolore fermati e chiedi a un professionista.</p>`}
+const shortT=(R,k)=>({depth:'ampiezza',fast:'troppo veloce',lock:'chiusura',asym:'asimmetria',back:'schiena',elbow:'gomito',kneebend:'ginocchia piegate',low:'troppo basso',swing:'slancio',torso:'busto',valgo:'ginocchia in dentro',flare:'gomiti aperti',high:'gamba alta',rot:'rotazione',tilt:'spalle',lean:'busto',hips:'bacino',arms:'braccia',sway:'equilibrio',deep:'troppo basso'}[k]||(R.issues.find(x=>x.k===k)?.t||k).split(/[:,.]/)[0].toLowerCase().slice(0,22));
 
 export const supported=()=>!!navigator.mediaDevices?.getUserMedia&&!window.claude;
 
