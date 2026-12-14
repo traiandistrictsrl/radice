@@ -6,3 +6,6 @@ Prototipo di app di allenamento integrato: forza in palestra, valutazione funzio
 - Valerio dal vivo: stima della postura sul telefono con MediaPipe Pose Landmarker (modello e runtime in `vendor/`), conteggio ripetizioni, angoli e correzioni vocali in italiano. Nessuna immagine lascia il dispositivo.
 
 Non è un dispositivo medico e non sostituisce un professionista sanitario.
+
+## Crediti
+- Mappa dei muscoli: poligoni da [react-body-highlighter](https://github.com/giavinh79/react-body-highlighter) (licenza MIT, © 2020 GV79).
