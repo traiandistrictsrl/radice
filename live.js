@@ -80,7 +80,7 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
  const repDone=(extra)=>{const nw=performance.now();if(st.lastRep&&nw-st.lastRep<700)return;st.lastRep=nw;st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();};
  const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>(p[S[k]]?.visibility??0)<.6);
  const sev=(x,o,r)=>x>=r?2:x>=o?1:0;
- return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length)return{need:true,miss};
+ return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}
   if(mode==='squat'||mode==='lunge'){
    const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};let torso=null;if(vv(p,S.s)){torso=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);m.Busto=torso}
    if(st.phase==='up'&&knee<140){st.phase='down';st.min=999}
@@ -195,9 +195,9 @@ function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st
  ctx.fillStyle='#fff';for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,lw*1.3,0,7);ctx.fill()}}
 
 // Interfaccia
-export async function openLive({mode='squat',onSave}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
+export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
  const root=document.createElement('div');root.id='live';root.innerHTML=`
- <div class="lv-top"><select id="lvMode" aria-label="Esercizio">${Object.entries(MODES).map(([k,v])=>`<option value="${k}" ${k===mode?'selected':''}>${v.n}</option>`).join('')}</select>
+ <div class="lv-top"><div class="lv-sel"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><select id="lvMode" aria-label="Esercizio"></select></div>
  <button id="lvVoice" class="lv-b" aria-pressed="true">Voce sì</button><button id="lvFlip" class="lv-b">Gira</button><button id="lvWide" class="lv-b" hidden>Grandangolo</button><button id="lvClose" class="lv-b">Chiudi</button></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
  <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
@@ -207,13 +207,17 @@ export async function openLive({mode='squat',onSave}={}){let sub=String(mode).sp
  const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=makeAnalyzer(AM()),tPrev=0,stopped=false,seen=0;
  const msg=t=>{$('#lvMsg').textContent=t||'';$('#lvMsg').style.display=t?'block':'none'};
  const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone Grandangolo: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>guide(false)};
- const setMode=m=>{if(m!==mode)sub='';mode=m;an=makeAnalyzer(AM());$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
+ const setMode=m=>{mode=m;an=makeAnalyzer(AM());$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
  let devId=null,cams=[];async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};if(cap.zoom&&cap.zoom.min<(tr.getSettings().zoom??1)){await tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]});msg('Grandangolo attivo: ora puoi stare più vicino.');setTimeout(()=>msg(''),2500)}const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');cams=all;$('#lvWide').hidden=all.length<3&&!cap.zoom}catch(e){}}
  async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,width:{ideal:720},height:{ideal:1280}},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
  async function checkDark(simple){if(stopped)return;let dark=!v.videoWidth;if(!dark){try{const k=document.createElement('canvas');k.width=32;k.height=32;const x=k.getContext('2d');x.drawImage(v,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];dark=s/(d.length/4*3)<6}catch(e){}}
   if(!dark)return;if(!simple){try{await cam(true);return}catch(e){}}msg('L’immagine della fotocamera è nera. Tocca Gira per usare l’altra fotocamera, oppure chiudi le altre app che la stanno usando e riapri Valerio.');say('Non vedo niente: la fotocamera è nera','dark',0)}
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
- $('#lvClose').onclick=close;$('#lvMode').onchange=e=>setMode(e.target.value);
+ const LIST=exs?exs.filter(x=>MODE_OF[x.id]||x.mode):Object.entries(MODES).map(([k,v])=>({id:k,n:v.n,mode:k}));const modeOf=x=>x.mode||MODE_OF[x.id];
+ const nz=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let curId=exId||(LIST.find(x=>modeOf(x).split(':')[0]===mode)?.id);
+ const fillSel=()=>{const q=nz($('#lvQ').value.trim()).split(/\s+/).filter(Boolean);const L=LIST.filter(x=>q.every(w=>nz(x.n).includes(w)||nz(x.n).includes(w.slice(0,Math.max(3,w.length-2)))));const sel=$('#lvMode');sel.innerHTML=(L.length?L:[{id:'',n:'Nessun esercizio trovato',mode:''}]).map(x=>`<option value="${x.id}" ${x.id===curId?'selected':''}>${esc2(x.n)}</option>`).join('');if(L.length&&!L.some(x=>x.id===curId))sel.selectedIndex=-1};
+ $('#lvQ').oninput=fillSel;fillSel();
+ $('#lvClose').onclick=close;$('#lvMode').onchange=e=>{const x=LIST.find(y=>y.id===e.target.value);if(!x)return;curId=x.id;const [b,s2]=modeOf(x).split(':');sub=s2||'';mode='';setMode(b);$('#lvQ').value='';fillSel()};
  $('#lvVoice').onclick=e=>{voiceOn=!voiceOn;e.target.setAttribute('aria-pressed',voiceOn);e.target.textContent=voiceOn?'Voce sì':'Voce no';if(!voiceOn)speechSynthesis.cancel()};
  $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const cap=tr?.getCapabilities?.()||{};if(cap.zoom&&!cams.length){return}if(cams.length){const i=cams.findIndex(d=>d.deviceId===(devId||tr?.getSettings().deviceId));devId=cams[(i+1)%cams.length].deviceId;try{await cam();msg('Fotocamera '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(cams.find(d=>d.deviceId===devId)?.label?': '+cams.find(d=>d.deviceId===devId).label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questa fotocamera non si apre')}}};
  $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
@@ -224,10 +228,10 @@ export async function openLive({mode='squat',onSave}={}){let sub=String(mode).sp
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
   const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   let res;try{res=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);
-  const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';return}seen++;
+  const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';an.st.phase='up';an.st.okRun=0;return}seen++;if(seen===1)msg('');
   const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);const S=an.side(p),N=NEED[mode];
   $('#lvP').innerHTML=N.req.map(k=>[k,1]).map(([k,r])=>`<span class="${(p[S[k]]?.visibility??0)>=.6?'ok':r?'no':'op'}">${PTN[k]}${r?'':' (facoltativo)'}</span>`).join('');
-  if(out.need){const t='Non vedo '+out.miss.map(k=>PTN[k]).join(', ');$('#lvCue').textContent=t;$('#lvCue').className='lv-cue l1';say(t+'. '+(N.place.split('.')[0])+'.','need',8000);return}
+  if(out.need){an.st.phase='up';an.st.okRun=0;const t='Non vedo '+out.miss.map(k=>PTN[k]).join(', ');$('#lvCue').textContent=t;$('#lvCue').className='lv-cue l1';say(t+'. '+(N.place.split('.')[0])+'.','need',8000);return}
   const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;if(s.cue){$('#lvCue').textContent=s.cue;$('#lvCue').className='lv-cue l'+s.cueLvl;an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800){$('#lvCue').textContent='';$('#lvCue').className='lv-cue'}
   $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${Math.round(x)}${k==='Oscillazione'?'':'°'}</b></span>`).join('')};
  raf=requestAnimationFrame(loop)}
