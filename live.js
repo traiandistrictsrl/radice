@@ -10,13 +10,13 @@ const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2,visibility:Math.min(a.visibility,
 
 // Modalità: name, kind rep|hold, side landmarks, metric, soglie, cue
 export const MODES={
- squat:{n:'Squat',kind:'rep',tip:'Mettiti di lato alla fotocamera, a 2-3 metri, corpo intero visibile.'},
- lunge:{n:'Affondo / split squat',kind:'rep',tip:'Di lato alla fotocamera, corpo intero visibile.'},
- hinge:{n:'Stacco rumeno / cerniera d’anca',kind:'rep',tip:'Di lato alla fotocamera, corpo intero visibile.'},
- push:{n:'Piegamenti',kind:'rep',tip:'Telefono a terra, di lato, a 2 metri.'},
- press:{n:'Spinta sopra la testa',kind:'rep',tip:'Di fronte alla fotocamera, dalla testa alle anche visibili.'},
- plank:{n:'Plank',kind:'hold',tip:'Telefono a terra, di lato, corpo intero visibile.'},
- zhan:{n:'Zhan zhuang (albero)',kind:'hold',tip:'Di fronte alla fotocamera, corpo intero visibile.'}
+ squat:{n:'Squat',kind:'rep',tip:''},
+ lunge:{n:'Affondo / split squat',kind:'rep',tip:''},
+ hinge:{n:'Stacco rumeno / cerniera d’anca',kind:'rep',tip:''},
+ push:{n:'Piegamenti',kind:'rep',tip:''},
+ press:{n:'Spinta sopra la testa',kind:'rep',tip:''},
+ plank:{n:'Plank',kind:'hold',tip:''},
+ zhan:{n:'Zhan zhuang (albero)',kind:'hold',tip:''}
 };
 export const MODE_OF={backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
@@ -33,83 +33,103 @@ function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))retur
 const NUM=['zero','uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci','undici','dodici','tredici','quattordici','quindici','sedici','diciassette','diciotto','diciannove','venti'];
 
 // Analizzatore per modalità
-export function makeAnalyzer(mode){const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{}};
+export const NEED={squat:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e caviglia (spalla utile)',place:'Telefono in verticale, appoggiato all’altezza delle anche, di lato a te, a circa 2 metri. Bastano dalle spalle ai piedi.'},
+ lunge:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e caviglia',place:'Telefono in verticale, all’altezza delle anche, di lato, a circa 2 metri.'},
+ hinge:{req:['s','h','k'],opt:['a','ear'],lbl:'spalla, anca e ginocchio',place:'Telefono in verticale, all’altezza dell’anca, di lato, a 1,5 metri. Bastano spalla, anca e ginocchio: i piedi possono restare fuori.'},
+ push:{req:['s','e','w','h'],opt:['a','k'],lbl:'spalla, gomito, polso e anca',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
+ press:{req:[],opt:[],lbl:'spalle, gomiti e polsi',place:'Telefono di fronte a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
+ plank:{req:['s','h'],opt:['a','k'],lbl:'spalla, anca e ginocchio o caviglia',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
+ zhan:{req:[],opt:[],lbl:'spalle, anche e ginocchia',place:'Telefono di fronte a te, a 2 metri, all’altezza della pancia. I piedi possono restare fuori.'}};
+for(const k in MODES)MODES[k].tip=NEED[k].place;
+const PTN={s:'spalla',e:'gomito',w:'polso',h:'anca',k:'ginocchio',a:'caviglia',ear:'orecchio'};
+const V=.45;const vv=(p,i)=>(p[i]?.visibility??0)>V;
+export function makeAnalyzer(mode){const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{},bad:{},cueLvl:0};
  const sm=(k,v)=>{st.ema[k]=st.ema[k]==null?v:st.ema[k]*.6+v*.4;return st.ema[k]};
- const issue=(k,t)=>{st.issues[k]=(st.issues[k]||0)+1;st.cue=t;say(t,k)};
- const side=p=>{const l=(p[L.lh].visibility+p[L.lk].visibility+p[L.la].visibility+p[L.ls].visibility),r=(p[L.rh].visibility+p[L.rk].visibility+p[L.ra].visibility+p[L.rs].visibility);return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra}};
+ const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
+ const mark=(pairs,lvl,ms=1300)=>{const u=performance.now()+ms;for(const [a,b] of pairs){const k=key(a,b);const o=st.bad[k];if(!o||o.until<performance.now()||o.lvl<=lvl)st.bad[k]={lvl,until:u}}};
+ const issue=(k,t,lvl=1,pairs=[])=>{st.issues[k]=(st.issues[k]||0)+1;st.cue=t;st.cueLvl=Math.max(st.cueLvl,lvl);if(pairs.length)mark(pairs,lvl);say(t,k,lvl>1?2600:4500)};
+ const side=p=>{const sc=ids=>ids.reduce((t,i)=>t+(p[i]?.visibility||0),0);const l=sc([L.lh,L.lk,L.la,L.ls,L.le,L.lw]),r=sc([L.rh,L.rk,L.ra,L.rs,L.re,L.rw]);return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la,ear:7}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra,ear:8}};
  const repDone=(extra)=>{st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();};
- return {st,step(p,dt){st.cue=null;const S=side(p);let m={};
-  if(mode==='squat'||mode==='lunge'){if(!vis(p,[S.h,S.k,S.a,S.s]))return{need:true};
-   const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));const torso=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);m={Ginocchio:knee,Busto:torso};
+ const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>!vv(p,S[k]));
+ const sev=(x,o,r)=>x>=r?2:x>=o?1:0;
+ return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length)return{need:true,miss};
+  if(mode==='squat'||mode==='lunge'){
+   const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};let torso=null;if(vv(p,S.s)){torso=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);m.Busto=torso}
    if(st.phase==='up'&&knee<140){st.phase='down';st.min=999}
-   if(st.phase==='down'){st.min=Math.min(st.min,knee);if(torso>(mode==='squat'?55:35))issue('torso','Petto alto, guarda avanti');
-    if(knee>160){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>110)issue('depth','Scendi un po’ di più');else if(st.reps%3===0)say(['Ottima profondità','Così, controllato','Bene, continua'][st.reps%3],'good',8000)})}}
-   // ginocchia in dentro (vista frontale)
-   if(vis(p,[L.lk,L.rk,L.la,L.ra])&&st.phase==='down'){const kd=Math.abs(p[L.lk].x-p[L.rk].x),ad=Math.abs(p[L.la].x-p[L.ra].x);if(ad>.05&&kd<ad*.8)issue('valgo','Spingi le ginocchia in fuori')}
+   if(st.phase==='down'){st.min=Math.min(st.min,knee);const lim=mode==='squat'?50:32;if(torso!=null){const l=sev(torso,lim,lim+14);if(l)issue('torso',l>1?'Busto troppo inclinato: petto alto, guarda avanti':'Petto un po’ più alto',l,[[S.s,S.h]])}
+    if(knee>160){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>110)issue('depth','Scendi un po’ di più: anca all’altezza del ginocchio',d>125?2:1,[[S.h,S.k],[S.k,S.a]]);else if(st.reps%3===0)say(['Ottima profondità','Così, controllato','Bene, continua'][st.reps%3],'good',8000)})}}
+   if(vv(p,L.lk)&&vv(p,L.rk)&&vv(p,L.la)&&vv(p,L.ra)&&st.phase==='down'){const kd=Math.abs(p[L.lk].x-p[L.rk].x),ad=Math.abs(p[L.la].x-p[L.ra].x);if(ad>.05&&kd<ad*.85)issue('valgo','Ginocchia in dentro: spingile in fuori, sopra i piedi',kd<ad*.7?2:1,[[L.lh,L.lk],[L.lk,L.la],[L.rh,L.rk],[L.rk,L.ra]])}
    m.Profondità=st.min<999&&st.phase==='down'?st.min:(st.depths.at(-1)??null)}
-  else if(mode==='hinge'){if(!vis(p,[S.s,S.h,S.k,S.a]))return{need:true};
-   const hip=sm('h',ang(p[S.s],p[S.h],p[S.k])),knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Anca:hip,Ginocchio:knee};
+  else if(mode==='hinge'){
+   const hip=sm('h',ang(p[S.s],p[S.h],p[S.k]));m={Anca:hip};let knee=null;if(vv(p,S.a)){knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m.Ginocchio=knee}
+   if(vv(p,S.ear)){const bk=sm('b',ang(p[S.ear],p[S.s],p[S.h]));m.Schiena=bk;if(st.phase==='down'){const l=bk<132?2:bk<145?1:0;if(l)issue('back',l>1?'Schiena che si arrotonda: petto aperto, sguardo un metro avanti':'Allunga la schiena, petto aperto',l,[[S.s,S.h],[S.ear,S.s]])}}
    if(st.phase==='up'&&hip<145){st.phase='down';st.min=999}
-   if(st.phase==='down'){st.min=Math.min(st.min,hip);if(knee<125)issue('kneebend','Meno ginocchia, spingi le anche indietro');
-    if(hip>165){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>120)issue('depth','Porta le anche più indietro, scendi di più');else if(hip<175)issue('lock','Chiudi in alto stringendo i glutei')})}}}
-  else if(mode==='push'){if(!vis(p,[S.s,S.e,S.w,S.h,S.a]))return{need:true};
-   const el=sm('e',ang(p[S.s],p[S.e],p[S.w])),line=sm('l',ang(p[S.s],p[S.h],p[S.a]));m={Gomito:el,'Linea del corpo':line};
-   if(line<155)issue('hips',p[S.h].y>(p[S.s].y+p[S.a].y)/2?'Bacino in su, corpo come una tavola':'Abbassa il bacino');
+   if(st.phase==='down'){st.min=Math.min(st.min,hip);if(knee!=null){const l=knee<108?2:knee<125?1:0;if(l)issue('kneebend','Troppe ginocchia: spingi le anche indietro',l,[[S.h,S.k],[S.k,S.a]])}
+    if(hip>165){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>120)issue('depth','Porta le anche più indietro e scendi di più',d>135?2:1,[[S.s,S.h],[S.h,S.k]]);else if(hip<175)issue('lock','In alto chiudi stringendo i glutei',1,[[S.s,S.h]])})}}}
+  else if(mode==='push'){const end=vv(p,S.a)?S.a:S.k;
+   const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};if(vv(p,end)){const line=sm('l',ang(p[S.s],p[S.h],p[end]));m['Linea del corpo']=line;const l=line<145?2:line<157?1:0;if(l)issue('hips',p[S.h].y>(p[S.s].y+p[end].y)/2?'Bacino che cade: addome attivo, corpo come una tavola':'Abbassa il bacino',l,[[S.s,S.h],[S.h,S.k],[S.k,S.a]])}
    if(st.phase==='up'&&el<130){st.phase='down';st.min=999}
-   if(st.phase==='down'){st.min=Math.min(st.min,el);if(el>155){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>100)issue('depth','Petto più vicino a terra')})}}}
-  else if(mode==='press'){const ok=vis(p,[L.ls,L.rs,L.le,L.re,L.lw,L.rw]);if(!ok)return{need:true};
+   if(st.phase==='down'){st.min=Math.min(st.min,el);if(el>155){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>100)issue('depth','Petto più vicino a terra',d>115?2:1,[[S.s,S.e],[S.e,S.w]])})}}}
+  else if(mode==='press'){if(![L.ls,L.rs,L.le,L.re,L.lw,L.rw].every(i=>vv(p,i)))return{need:true,miss:['s','e','w']};
    const el=sm('e',(ang(p[L.ls],p[L.le],p[L.lw])+ang(p[L.rs],p[L.re],p[L.rw]))/2);const wr=(p[L.lw].y+p[L.rw].y)/2,sh=(p[L.ls].y+p[L.rs].y)/2,no=p[L.nose].y;m={Gomiti:el};
-   if(st.phase==='down'&&wr<no&&el>150){st.phase='up';st.max=el;repDone(()=>{if(Math.abs(p[L.lw].y-p[L.rw].y)>.06)issue('asym','Spingi uguale con le due braccia')})}
+   if(st.phase==='down'&&wr<no&&el>150){st.phase='up';st.max=el;repDone(()=>{const df=Math.abs(p[L.lw].y-p[L.rw].y);if(df>.06)issue('asym','Spingi uguale con le due braccia',df>.1?2:1,[[L.ls,L.le],[L.le,L.lw],[L.rs,L.re],[L.re,L.rw]])})}
    if(st.phase==='up'){st.max=Math.max(st.max,el);if(wr>sh-.02)st.phase='down'}
    if(st.reps===0&&st.phase==='up'&&wr>sh-.02)st.phase='down';
-   if(vis(p,[L.lh,L.rh])){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);if(lean>15)issue('lean','Addome e glutei attivi, non inarcare la schiena')}}
-  else if(mode==='plank'){if(!vis(p,[S.s,S.h,S.a]))return{need:true};
-   const line=sm('l',ang(p[S.s],p[S.h],p[S.a]));m={'Linea del corpo':line};const good=line>160;
-   if(good){st.holdOk+=dt}else issue('hips',p[S.h].y>(p[S.s].y+p[S.a].y)/2?'Alza il bacino':'Abbassa il bacino');st.hold+=dt;
+   if(vv(p,L.lh)&&vv(p,L.rh)){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l=sev(lean,12,20);if(l)issue('lean','Non inarcare la schiena: addome e glutei attivi',l,[[L.ls,L.lh],[L.rs,L.rh]])}}
+  else if(mode==='plank'){const end=vv(p,S.a)?S.a:vv(p,S.k)?S.k:null;if(end==null)return{need:true,miss:['k']};
+   const line=sm('l',ang(p[S.s],p[S.h],p[end]));m={'Linea del corpo':line};const l=line<150?2:line<162?1:0;
+   if(!l){st.holdOk+=dt}else issue('hips',p[S.h].y>(p[S.s].y+p[end].y)/2?'Bacino che cade: alzalo un poco':'Bacino troppo alto: abbassalo',l,[[S.s,S.h],[S.h,S.k],[S.k,S.a]]);st.hold+=dt;
    const s=Math.floor(st.holdOk/1000);if(s&&s%15===0)say(s+' secondi, respira','t'+s,0)}
-  else if(mode==='zhan'){if(!vis(p,[L.lh,L.rh,L.lk,L.rk,L.la,L.ra,L.lw,L.rw,L.ls,L.rs]))return{need:true};
-   const knee=sm('k',(ang(p[L.lh],p[L.lk],p[L.la])+ang(p[L.rh],p[L.rk],p[L.ra]))/2);const hc=mid(p[L.lh],p[L.rh]);st.sway.push(hc.x);if(st.sway.length>90)st.sway.shift();
+  else if(mode==='zhan'){if(![L.lh,L.rh,L.lk,L.rk,L.lw,L.rw,L.ls,L.rs].every(i=>vv(p,i)))return{need:true,miss:['s','h','k','w']};
+   const hasA=vv(p,L.la)&&vv(p,L.ra);const knee=hasA?sm('k',(ang(p[L.lh],p[L.lk],p[L.la])+ang(p[L.rh],p[L.rk],p[L.ra]))/2):null;const hc=mid(p[L.lh],p[L.rh]);st.sway.push(hc.x);if(st.sway.length>90)st.sway.shift();
    const mean=st.sway.reduce((a,b)=>a+b,0)/st.sway.length;const sway=Math.sqrt(st.sway.reduce((a,b)=>a+(b-mean)**2,0)/st.sway.length)*1000;
-   const wr=(p[L.lw].y+p[L.rw].y)/2,sh=(p[L.ls].y+p[L.rs].y)/2,hp=hc.y;m={Ginocchia:knee,Oscillazione:sway};
-   let good=true;if(knee>174){good=false;issue('lock','Ammorbidisci le ginocchia')}else if(knee<140){good=false;issue('deep','Risali un poco, ginocchia morbide non piegate')}
-   if(wr<sh-.03||wr>hp){good=false;issue('arms','Braccia a cerchio all’altezza del petto')}
-   if(sway>12)issue('sway','Radica i piedi, lascia scendere il peso');
+   const wr=(p[L.lw].y+p[L.rw].y)/2,sh=(p[L.ls].y+p[L.rs].y)/2,hp=hc.y;m={Oscillazione:sway};if(knee!=null)m.Ginocchia=knee;const LEG=[[L.lh,L.lk],[L.lk,L.la],[L.rh,L.rk],[L.rk,L.ra]],ARM=[[L.ls,L.le],[L.le,L.lw],[L.rs,L.re],[L.re,L.rw]];
+   let good=true;if(knee!=null){if(knee>174){good=false;issue('lock','Ginocchia bloccate: ammorbidiscile',1,LEG)}else if(knee<140){good=false;issue('deep','Troppo piegato: risali un poco',knee<128?2:1,LEG)}}
+   if(wr<sh-.03||wr>hp){good=false;issue('arms','Braccia a cerchio all’altezza del petto',wr<sh-.08||wr>hp+.05?2:1,ARM)}
+   if(sway>12)issue('sway','Radica i piedi, lascia scendere il peso',sway>20?2:1,LEG);
    st.hold+=dt;if(good)st.holdOk+=dt;const s=Math.floor(st.holdOk/1000);if(s&&s%30===0)say(['Respira con l’addome','Spalle morbide, testa sospesa','Lascia andare le tensioni'][(s/30)%3|0],'t'+s,0)}
   return{m}}}}
+const COL=['rgba(95,211,196,.95)','#ff9f1c','#ff3b30'];
+function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st.bad;const lv=(a,b)=>{const k=a<b?a+'-'+b:b+'-'+a;const o=bad[k];return o&&o.until>now?o.lvl:0};
+ const lw=Math.max(4,W/150);const E=mode==='hinge'?EDGES.concat([[7,11],[8,12]]):EDGES;
+ for(const [a,b] of E){if((p[a]?.visibility??0)<.4||(p[b]?.visibility??0)<.4)continue;const l=lv(a,b);ctx.lineWidth=l?lw*1.8:lw;ctx.strokeStyle=COL[l];ctx.beginPath();ctx.moveTo(p[a].x*W,p[a].y*H);ctx.lineTo(p[b].x*W,p[b].y*H);ctx.stroke()}
+ ctx.fillStyle='#fff';for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,lw*1.3,0,7);ctx.fill()}}
 
 // Interfaccia
 export async function openLive({mode='squat',onSave}={}){
  const root=document.createElement('div');root.id='live';root.innerHTML=`
  <div class="lv-top"><select id="lvMode" aria-label="Esercizio">${Object.entries(MODES).map(([k,v])=>`<option value="${k}" ${k===mode?'selected':''}>${v.n}</option>`).join('')}</select>
- <button id="lvVoice" class="lv-b" aria-pressed="true">Voce sì</button><button id="lvFlip" class="lv-b">Gira</button><button id="lvClose" class="lv-b">Chiudi</button></div>
+ <button id="lvVoice" class="lv-b" aria-pressed="true">Voce sì</button><button id="lvFlip" class="lv-b">Gira</button><button id="lvWide" class="lv-b" hidden>Grandangolo</button><button id="lvClose" class="lv-b">Chiudi</button></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
+ <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
  <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-msg" id="lvMsg"></div></div>
  <div class="lv-bot"><button id="lvReset" class="lv-b">Azzera</button><button id="lvSave" class="lv-b lv-pri">Fine serie</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=makeAnalyzer(mode),tPrev=0,stopped=false,seen=0;
  const msg=t=>{$('#lvMsg').textContent=t||'';$('#lvMsg').style.display=t?'block':'none'};
- const setMode=m=>{mode=m;an=makeAnalyzer(m);$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';msg(MODES[m].tip);setTimeout(()=>{if($('#lvMsg').textContent===MODES[m].tip)msg('')},4000)};
- async function cam(simple){stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:simple?{facingMode:facing}:{facingMode:facing,width:{ideal:720},height:{ideal:1280}},audio:false});v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
+ const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone Grandangolo: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>guide(false)};
+ const setMode=m=>{mode=m;an=makeAnalyzer(m);$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
+ let devId=null,cams=[];async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};if(cap.zoom&&cap.zoom.min<(tr.getSettings().zoom??1)){await tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]});msg('Grandangolo attivo: ora puoi stare più vicino.');setTimeout(()=>msg(''),2500)}const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');cams=all;$('#lvWide').hidden=all.length<3&&!cap.zoom}catch(e){}}
+ async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,width:{ideal:720},height:{ideal:1280}},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
  async function checkDark(simple){if(stopped)return;let dark=!v.videoWidth;if(!dark){try{const k=document.createElement('canvas');k.width=32;k.height=32;const x=k.getContext('2d');x.drawImage(v,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];dark=s/(d.length/4*3)<6}catch(e){}}
   if(!dark)return;if(!simple){try{await cam(true);return}catch(e){}}msg('L’immagine della fotocamera è nera. Tocca Gira per usare l’altra fotocamera, oppure chiudi le altre app che la stanno usando e riapri Valerio.');say('Non vedo niente: la fotocamera è nera','dark',0)}
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
  $('#lvClose').onclick=close;$('#lvMode').onchange=e=>setMode(e.target.value);
  $('#lvVoice').onclick=e=>{voiceOn=!voiceOn;e.target.setAttribute('aria-pressed',voiceOn);e.target.textContent=voiceOn?'Voce sì':'Voce no';if(!voiceOn)speechSynthesis.cancel()};
- $('#lvFlip').onclick=async()=>{facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
+ $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const cap=tr?.getCapabilities?.()||{};if(cap.zoom&&!cams.length){return}if(cams.length){const i=cams.findIndex(d=>d.deviceId===(devId||tr?.getSettings().deviceId));devId=cams[(i+1)%cams.length].deviceId;try{await cam();msg('Fotocamera '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(cams.find(d=>d.deviceId===devId)?.label?': '+cams.find(d=>d.deviceId===devId).label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questa fotocamera non si apre')}}};
+ $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  $('#lvReset').onclick=()=>{an=makeAnalyzer(mode)};
  $('#lvSave').onclick=()=>{const s=an.st;const r={mode,name:MODES[mode].n,reps:s.reps,secs:Math.round(s.holdOk/1000),depths:s.depths.map(Math.round),issues:{...s.issues},seen};if(seen<15||(!r.reps&&r.secs<3)){msg(seen<15?'Non ti ho visto: nessun dato salvato.':'Nessuna ripetizione registrata: non salvo niente.');say('Non ho registrato niente','end',0);setTimeout(close,2200);return}onSave?.(r);say('Serie salvata. Ottimo lavoro.','end',0);close()};
  setMode(mode);
  try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}
- msg(MODES[mode].tip);setTimeout(()=>msg(''),3500);
- const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
+  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   let res;try{res=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);
   const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';return}seen++;
-  ctx.lineWidth=Math.max(3,W/180);ctx.strokeStyle='rgba(95,211,196,.9)';ctx.fillStyle='#fff';
-  for(const [a,b] of EDGES){if(p[a].visibility<.4||p[b].visibility<.4)continue;ctx.beginPath();ctx.moveTo(p[a].x*W,p[a].y*H);ctx.lineTo(p[b].x*W,p[b].y*H);ctx.stroke()}
-  for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,ctx.lineWidth*1.4,0,7);ctx.fill()}
-  const out=an.step(p,dt);if(out.need){$('#lvCue').textContent='Fammi vedere tutto il corpo';say('Allontanati un po’, fammi vedere tutto il corpo','need',7000);return}
-  const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;$('#lvCue').textContent=s.cue||'';
+  const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);const S=an.side(p),N=NEED[mode];
+  $('#lvP').innerHTML=[...N.req.map(k=>[k,1]),...N.opt.map(k=>[k,0])].map(([k,r])=>`<span class="${vv(p,S[k])?'ok':r?'no':'op'}">${PTN[k]}${r?'':' (facoltativo)'}</span>`).join('');
+  if(out.need){const t='Non vedo '+out.miss.map(k=>PTN[k]).join(', ');$('#lvCue').textContent=t;$('#lvCue').className='lv-cue l1';say(t+'. '+(N.place.split('.')[0])+'.','need',8000);return}
+  const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;if(s.cue){$('#lvCue').textContent=s.cue;$('#lvCue').className='lv-cue l'+s.cueLvl;an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800){$('#lvCue').textContent='';$('#lvCue').className='lv-cue'}
   $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${Math.round(x)}${k==='Oscillazione'?'':'°'}</b></span>`).join('')};
  raf=requestAnimationFrame(loop)}
 

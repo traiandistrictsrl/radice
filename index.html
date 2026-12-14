@@ -158,6 +158,7 @@ summary{font-weight:700;cursor:pointer;min-height:28px}
 .msg .anim{margin:10px 0 2px}
 .mus{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;align-items:start;margin:10px 0;--w:.6}.mus figure{margin:0;text-align:center}.mus svg{width:100%;max-width:140px;display:block;margin:0 auto}.mus figcaption{font-size:12px;opacity:.6}
 .mus .mn{fill:rgba(244,239,233,.13)}.mus .ms{fill:#ff7a3d;fill-opacity:calc(.28 + var(--w)*.2)}.mus .mp{fill:#ff7a3d;fill-opacity:calc(.45 + var(--w)*.55)}
+.anim .belly{fill:#5fd3c4}.prat .pcue{font-weight:600;text-align:center;min-height:3em;margin:8px 4px 2px;font-size:16px;line-height:1.35}.prat .pbr{text-align:center;margin:0 0 8px;color:#8fe8dc;font-weight:600;min-height:1.3em}.anim .pr{fill:#3a332d}
 .musl{grid-column:1/-1}.musl p{margin:4px 0}.sw{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px;background:#ff7a3d}.sw.ms{opacity:.45}
 .btn.mic{width:48px;padding:0;justify-content:center;flex:none}.btn.mic.on{background:#ff5f7e;color:#fff;box-shadow:0 0 0 6px rgba(255,95,126,.25)}
 .chw{position:relative}.chtip{position:absolute;top:2px;min-width:120px;background:rgba(20,17,15,.94);border:1px solid var(--bd);border-radius:12px;padding:6px 10px;pointer-events:none;display:flex;flex-direction:column;font-size:13px;z-index:2}.chtip span{opacity:.7;font-size:12px}
@@ -188,6 +189,7 @@ summary{font-weight:700;cursor:pointer;min-height:28px}
 .lv-cue{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;font-size:22px;font-weight:800;text-shadow:0 2px 10px #000}
 .lv-m{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:4px;font-size:14px;text-align:right;background:rgba(0,0,0,.45);border-radius:14px;padding:8px 12px}
 .lv-m:empty{display:none}
+.lv-cue.l1{color:#ffb347}.lv-cue.l2{color:#ff5a4f}.lv-guide{display:none;position:absolute;left:12px;right:12px;top:12px;background:rgba(13,11,10,.88);border-radius:18px;padding:14px 16px;font-size:15px;line-height:1.4;z-index:3}.lv-guide p{margin:6px 0}.lv-pts{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:4px;font-size:13px}.lv-pts span{background:rgba(0,0,0,.5);border-radius:10px;padding:3px 8px}.lv-pts .ok{color:#5fd3c4}.lv-pts .ok::before{content:'✓ '}.lv-pts .no{color:#ff9f1c}.lv-pts .no::before{content:'✗ '}.lv-pts .op{opacity:.6}
 .lv-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,17,15,.85);padding:16px 20px;border-radius:18px;max-width:86%;text-align:center;display:none}
 </style>
 </head>
@@ -725,6 +727,134 @@ function musHtml(id){const m=musOf(id);if(!m.p.length)return'';const cls=k=>{con
  const fig=(arr,lbl)=>`<figure><svg viewBox="0 0 100 200" role="img" aria-label="${lbl}">${arr.map(([k,ps])=>ps.map(pts=>`<polygon points="${pts}" class="${cls(k)}"/>`).join('')).join('')}</svg><figcaption>${lbl}</figcaption></figure>`;
  const nm=a=>[...new Set(a.map(k=>MUSN[k]))].join(', ');
  return `<div class="mus" data-mus>${fig(BODY.a,'Fronte')}${fig(BODY.p,'Retro')}<div class="musl"><p><i class="sw mp"></i><b>Lavorano:</b> ${esc(nm(m.p))}</p>${m.s.length?`<p><i class="sw ms"></i><b>Aiutano:</b> ${esc(nm(m.s))}</p>`:''}<p class="hint">Si accendono quando il muscolo spinge.</p></div></div>`}
+/* ================= SIMULAZIONE PRATICHE INTERNE ================= */
+const PA={tr:50,ua:26,fa:24,th:40,sh:40,nk:6,hr:9};
+const mirA=a=>(360-a)%360;
+const PF=o=>{const p={v:'f',tr:0,A1:[192,186],L1:[184,180],...o};p.A2=o.A2||[mirA(p.A1[0]),mirA(p.A1[1])];p.L2=o.L2||[mirA(p.L1[0]),mirA(p.L1[1])];return p};
+const PS=o=>({v:'s',tr:0,A1:[182,178],A2:[178,182],L1:[180,180],L2:[180,180],...o});
+function pBase(P){const f=P.v==='f';const sw=f?17:0,hw=f?10:0,tr=P.tr||0;const pel=[0,0];const neck=pt(pel,tr,PA.tr);const sb=pt(pel,tr,PA.tr-4);
+ return{f,pel,neck,S1:pt(sb,tr-90,sw),S2:pt(sb,tr+90,sw),H1:pt(pel,tr-90,hw),H2:pt(pel,tr+90,hw),head:pt(neck,tr+(P.hd||0),PA.nk+PA.hr)}}
+function pfk(P){const B=pBase(P);const lf=B.f?1-.28*(P.sq||0):1;const as1=P.as1??1,as2=P.as2??1;
+ const arm=(S,a,s)=>{const e=pt(S,a[0],PA.ua*s);return{e,h:pt(e,a[1],PA.fa*s)}};const leg=(H,l,side)=>{const k=pt(H,l[0],PA.th*lf);const a=pt(k,l[1],PA.sh*(B.f?1-.1*(P.sq||0):1));const fa=B.f?l[1]+(side<0?90:-90):(P.ft??l[1]-90);return{k,a,t:pt(a,fa,B.f?7:10)}};
+ return{...B,A1:arm(B.S1,P.A1,as1),A2:arm(B.S2,P.A2,as2),L1:leg(B.H1,P.L1,-1),L2:leg(B.H2,P.L2,1)}}
+const PLr=(oa,pa,ob,pb,o,t)=>{const va=[pa[0]-oa[0],pa[1]-oa[1]],vb=[pb[0]-ob[0],pb[1]-ob[1]];const aa=Math.atan2(va[1],va[0]);let db=Math.atan2(vb[1],vb[0])-aa;db=(db+3*Math.PI)%(2*Math.PI)-Math.PI;const an=aa+db*t,l=Math.hypot(...va)+(Math.hypot(...vb)-Math.hypot(...va))*t;return[o[0]+l*Math.cos(an),o[1]+l*Math.sin(an)]};
+function pGround(P,F){if(P.top)return[100,120];if(P.hang){const y=Math.min(F.A1.h[1],F.A2.h[1]);return[100,22-y]}const c=P.c||'f';const pts=[];
+ for(const ch of c){if(ch==='f')pts.push(F.L1.a,F.L2.a,F.L1.t,F.L2.t);if(ch==='k')pts.push(F.L1.k,F.L2.k);if(ch==='h')pts.push(F.A1.h,F.A2.h);if(ch==='p')pts.push([0,5]);if(ch==='s')pts.push([F.neck[0],F.neck[1]+5]);if(ch==='e')pts.push(F.A1.e,F.A2.e)}
+ const my=Math.max(...pts.map(p=>p[1]));return[100,G-3-my]}
+function pFrame(Pa,Pb,Fa,Fb,t){const P={...Pb};for(const k of ['tr','arch','dx','dy','sq','hd','hx','as1','as2']){const a=Pa[k]??(k.startsWith('as')?1:0),b=Pb[k]??(k.startsWith('as')?1:0);P[k]=a+(b-a)*t}
+ if(Pa.v!==Pb.v){P.v=t<.5?Pa.v:Pb.v}
+ let da=(Pb.tr||0)-(Pa.tr||0);da=((da+540)%360)-180;P.tr=(Pa.tr||0)+da*t;const B=pBase(P);const lf=B.f?1-.28*(P.sq||0):1;
+ const arm=(S,Sa,Sb,A,Bb,s)=>{const h=PLr(Sa,A.h,Sb,Bb.h,S,t);const hint=PLr(Sa,A.e,Sb,Bb.e,S,t);const r=ik2(S,h,PA.ua*s,PA.fa*s,hint);return{e:r.j,h:r.e}};
+ const leg=(H,Ha,Hb,A,Bb)=>{const a=PLr(Ha,A.a,Hb,Bb.a,H,t);const hint=PLr(Ha,A.k,Hb,Bb.k,H,t);const r=ik2(H,a,PA.th*lf,PA.sh*(B.f?1-.1*(P.sq||0):1),hint);const tt=PLr(A.a,A.t,Bb.a,Bb.t,r.e,t);return{k:r.j,a:r.e,t:tt}};
+ const F={...B,A1:arm(B.S1,Fa.S1,Fb.S1,Fa.A1,Fb.A1,P.as1),A2:arm(B.S2,Fa.S2,Fb.S2,Fa.A2,Fb.A2,P.as2),L1:leg(B.H1,Fa.H1,Fb.H1,Fa.L1,Fb.L1),L2:leg(B.H2,Fa.H2,Fb.H2,Fa.L2,Fb.L2)};
+ const ga=pGround(Pa,Fa),gb=pGround(Pb,Fb);const off=[ga[0]+(gb[0]-ga[0])*t+(P.dx||0),ga[1]+(gb[1]-ga[1])*t+(P.dy||0)];return{P,F,off}}
+function pSvg({P,F,off},b){const T=p=>[(p[0]+off[0]).toFixed(1),(p[1]+off[1]).toFixed(1)];const L=(a,c,cl='bn')=>{const A=T(a),B=T(c);return`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" class="${cl}"/>`};
+ const f=F.f;const tr=P.tr||0;let s='';
+ if(!P.top&&!P.hang)s+=`<line x1="0" y1="${G}" x2="200" y2="${G}" class="gr"/>`;if(P.hang)s+=`<line x1="40" y1="20" x2="160" y2="20" class="gr" style="stroke-width:4"/>`;
+ if(P.wall!=null){const x=(P.wall+off[0]).toFixed(1);s+=`<line x1="${x}" y1="${G}" x2="${x}" y2="40" class="gr" style="stroke-width:4"/>`}
+ if(P.top)s+=`<rect x="20" y="40" width="160" height="150" rx="14" class="pr" style="opacity:.35"/>`;
+ const limb=(X,far,leg)=>{const c=far&&!f?'bn bk':'bn';const r=leg?L(X.root,X.k,c)+L(X.k,X.a,c)+L(X.a,X.t,c):L(X.root,X.e,c)+L(X.e,X.h,c);return r};
+ const A1={root:F.S1,...F.A1},A2={root:F.S2,...F.A2},L1={root:F.H1,...F.L1},L2={root:F.H2,...F.L2};
+ s+=limb(L2,true,true)+limb(A2,true,false);
+ const mid=LP(F.pel,F.neck,.5);const ctrl=pt(mid,tr+90,-(P.arch||0)*12);const pp=T(F.pel),cc=T(ctrl),nn=T(F.neck);
+ s+=`<path d="M${pp[0]} ${pp[1]} Q${cc[0]} ${cc[1]} ${nn[0]} ${nn[1]}" class="bn tr" fill="none"/>`;
+ if(f)s+=L(F.S1,F.S2)+L(F.H1,F.H2);
+ const bc=f?LP(F.pel,F.neck,.3):pt(LP(F.pel,F.neck,.32),tr+90,4+3*b);const BC=T(bc);
+ s+=`<ellipse cx="${BC[0]}" cy="${BC[1]}" rx="${(f?7+5*b:4+4*b).toFixed(1)}" ry="${(f?6+3*b:8+1*b).toFixed(1)}" transform="rotate(${tr} ${BC[0]} ${BC[1]})" class="belly" style="opacity:${(.25+.55*b).toFixed(2)}"/>`;
+ s+=limb(L1,false,true)+limb(A1,false,false);
+ const H=T(F.head);s+=`<circle cx="${H[0]}" cy="${H[1]}" r="${PA.hr}" class="hd"/>`;
+ if(f){if(P.hx)s+=`<circle cx="${(+H[0]+(P.hx||0)*1.6).toFixed(1)}" cy="${(+H[1]+1).toFixed(1)}" r="2" class="eqc"/>`}else{const e=T(pt(F.head,tr+90+(P.hd||0),5));s+=`<circle cx="${e[0]}" cy="${e[1]}" r="1.8" class="eqc"/>`}
+ if(P.stick){const a=T(pt(pt(F.pel,tr-90,7),tr+180,14)),c2=T(pt(pt(F.head,tr-90,8),tr,8));s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${c2[0]}" y2="${c2[1]}" class="pl" style="stroke:#ffb347"/>`}
+ if(P.disc){const h=T(F.A1.h);s+=`<circle cx="${h[0]}" cy="${h[1]}" r="4" class="eq"/>`}
+ return s}
+/* pose */
+const pst=PF({}),pzl=PF({sq:.45,L1:[192,180]}),pzh=PF({sq:.45,L1:[192,180],A1:[215,64]}),
+ pBel=PF({A1:[215,95]}),pSky=PF({A1:[352,356],dy:-4}),pBow1=PF({sq:.8,L1:[210,172],A1:[270,270],A2:[95,250]}),pBow2=PF({sq:.8,L1:[210,172],A1:[265,110],A2:[90,90]}),
+ pSep1=PF({A1:[356,2],A2:[168,172]}),pSep2=PF({A1:[192,188],A2:[4,358]}),pLk1=PF({hx:-4,A1:[196,190]}),pLk2=PF({hx:4,A1:[196,190]}),
+ pSw1=PF({sq:.8,L1:[210,172],A1:[210,165],tr:-20,hd:-8}),pSw2=PF({sq:.8,L1:[210,172],A1:[210,165],tr:20,hd:8}),pHs=PF({sq:.8,L1:[210,172],A1:[210,165]}),
+ pPu1=PF({sq:.8,L1:[210,172],A1:[270,270],A2:[175,60],hx:-3}),pPu2=PF({sq:.8,L1:[210,172],A1:[185,300],A2:[90,90],hx:3}),pTip=PF({dy:-7}),
+ pyL=PF({sq:.35,L1:[190,180],dx:-6,A1:[205,25],A2:[160,255],hx:-3}),pyR=PF({sq:.35,L1:[190,180],dx:6,A1:[200,105],A2:[155,335],hx:3}),
+ pc=(a2,dx)=>PF({sq:.3,L1:[188,180],dx,A1:[200,120],A2:a2}),pC=[pc([165,235],0),pc([125,195],4),pc([110,320],5),pc([150,330],2),pc([185,300],0),pc([200,250],-3),pc([175,250],-2)],
+ pWw=PF({A1:[245,350]}),pWy=PF({A1:[325,345]}),
+ pSit=PF({L1:[258,96],c:'f',A1:[200,150]}),
+ pSs=PS({}),pSu=PS({L1:[95,185],A1:[120,350],A2:[185,180],c:'f'}),pSu2=PS({L2:[95,185],A2:[120,350],A1:[185,180],c:'f'}),
+ sUp=PS({A1:[2,0],A2:[358,0],hd:-10}),sFold=PS({tr:140,A1:[178,178],A2:[178,178],hd:20,L1:[172,180],L2:[172,180]}),sHalf=PS({tr:100,A1:[185,185],A2:[185,185],L1:[172,180],L2:[172,180]}),
+ sPlank=PS({tr:67,L1:[247,247],L2:[247,247],A1:[180,180],A2:[180,180],c:'fh',ft:157}),sLow=PS({tr:85,L1:[268,268],L2:[268,268],A1:[215,140],A2:[215,140],c:'fh',ft:178}),
+ sCobra=PS({tr:35,arch:-1,L1:[272,272],L2:[272,272],A1:[195,165],A2:[195,165],hd:-15,c:'fp',ft:182}),sDog=PS({tr:138,A1:[138,138],A2:[138,138],L1:[208,208],L2:[208,208],c:'fh',hd:5}),
+ sQ=a=>PS({tr:80,arch:a,A1:[180,180],A2:[180,180],L1:[180,270],L2:[180,270],c:'kh',ft:180,hd:a*25}),sCow=sQ(-1),sCat=sQ(1),
+ sThr=PS({tr:85,A1:[225,265],A2:[180,180],L1:[180,270],L2:[180,270],c:'kh',ft:180,hd:30}),sThO=PS({tr:85,A1:[358,0],A2:[180,180],L1:[180,270],L2:[180,270],c:'kh',ft:180,hd:-30}),
+ sChild=PS({tr:108,A1:[100,96],A2:[100,96],L1:[125,270],L2:[125,270],c:'k',ft:180,hd:10}),
+ sB90=PS({tr:270,A1:[95,92],A2:[95,92],L1:[2,90],L2:[2,90],c:'ps',wall:52,ft:0}),sBl=PS({tr:270,A1:[95,92],A2:[95,92],L1:[40,160],L2:[40,160],c:'psf'}),
+ sBr0=PS({tr:270,A1:[95,92],A2:[95,92],L1:[40,160],L2:[40,160],c:'psf'}),sBr1=PS({tr:242,A1:[100,95],A2:[100,95],L1:[72,165],L2:[72,165],c:'fs',hd:28}),
+ sHg0=PS({stick:1,A1:[200,190],A2:[160,170]}),sHg1=PS({stick:1,tr:62,L1:[165,190],L2:[165,190],A1:[180,180],A2:[180,182],hd:-15}),
+ sK0=PS({L1:[150,200],L2:[198,270],c:'fk',wall:44,tr:-3,ft:90}),sK1=PS({L1:[132,212],L2:[195,270],c:'fk',wall:44,tr:-3,ft:90}),
+ sW0=PS({tr:62,L1:[100,180],L2:[245,245],A1:[180,180],A2:[175,180],c:'f',hd:10}),sW1=PS({tr:75,L1:[100,180],L2:[245,245],A1:[160,150],A2:[175,180],c:'f',hd:20}),sW2=PS({tr:62,L1:[100,180],L2:[245,245],A1:[2,0],A2:[175,180],c:'f',hd:-35}),
+ sD0=PS({A1:[95,95],A2:[95,95],disc:1}),sD1=PS({A1:[2,2],A2:[2,2],disc:1}),sD2=PS({A1:[240,240],A2:[240,240],disc:1}),
+ sHang=PS({hang:1,A1:[2,0],A2:[358,0],L1:[180,180],L2:[180,180]}),
+ p90a=PF({c:'p',L1:[250,165],L2:[118,200],A1:[200,175]}),p90m=PF({c:'p',L1:[320,195],L2:[40,165],A1:[210,190]}),p90b=PF({c:'p',L1:[242,160],L2:[110,195],A1:[200,175]}),
+ tOb0=PS({top:1,tr:270,A1:[180,180],A2:[178,182],L1:[160,250],L2:[162,248]}),tOb1=PS({top:1,tr:270,A1:[180,180],A2:[0,0],as2:.15,L1:[160,250],L2:[162,248]}),tOb2=PS({top:1,tr:270,A1:[180,180],A2:[0,2],L1:[160,250],L2:[162,248],hd:-40});
+const st=(s,p,d,b,w)=>({s,p,d,b,w});
+const BDJ1=[st('Sostenere il cielo: le mani salgono intrecciate sopra la testa, inspira.',pSky,4,'in',.6),st('Le mani scendono lungo il centro, espira.',pBel,4,'out',.3)],
+ BDJ2=[st('Tirare l’arco: gambe larghe, ginocchia piegate. Braccio sinistro teso, il destro tira la corda.',pBow1,4,'in',.8),st('Torna al centro.',pHs,2,'out',.5),st('Ora dall’altra parte.',pBow2,4,'in',.8),st('',pHs,2,'out',.5)],
+ BDJ3=[st('Separare cielo e terra: una mano spinge in alto, l’altra in basso.',pSep1,4,'in',.6),st('Cambia mano.',pSep2,4,'out',.6)],
+ BDJ4=[st('Guardare indietro: ruota solo la testa, spalle ferme.',pLk1,3,'in',.2),st('Al centro, espira.',pst,2,'out',.2),st('Dall’altra parte.',pLk2,3,'in',.2),st('',pst,2,'out',.2)],
+ BDJ5=[st('Oscillare testa e coda: gambe larghe, mani sulle cosce, il busto oscilla da un lato.',pSw1,4,'in',.6),st('E dall’altro, lento.',pSw2,4,'out',.6)],
+ BDJ6=[st('Toccare i piedi: braccia in alto, inspira.',sUp,3,'in',.3),st('Scendi in avanti lungo le gambe, espira.',sFold,4,'out',.5),st('Risali srotolando la schiena.',sUp,3,'in',.3)],
+ BDJ7=[st('Pugni con sguardo deciso: gambe larghe, pugno sinistro avanti, espira.',pPu1,3,'out',.7),st('Ora il destro.',pPu2,3,'out',.7)],
+ BDJ8=[st('Sollevati sulle punte, inspira.',pTip,2,'in',.5),st('Ricadi morbido sui talloni, espira.',pst,2,'out',.3)];
+const BR4=(p,a,b,c,d)=>[st('Inspira',p,a,'in',.3),...(b?[st('Trattieni',p,b,'hold',.2)]:[]),st('Espira',p,c,'out',.2),...(d?[st('Resta vuoto',p,d,'hold0',.1)]:[])];
+const PRAC={
+ zhan:{i:[st('Piedi larghezza spalle, punte avanti.',pst,4),st('Piega appena le ginocchia: il coccige scende, la testa sale.',pzl,4,null,.5),st('Solleva le braccia a cerchio davanti al petto, come ad abbracciare un albero.',pzh,5,null,.6),st('Spalle basse, gomiti pesanti, sguardo morbido in avanti.',pzh,4,null,.6)],
+  l:[st('Inspira dal naso: l’addome si gonfia.',pzh,5,'in',.6),st('Espira: l’addome rientra, il corpo si scioglie verso il basso.',pzh,6,'out',.6)],rem:['Ginocchia morbide, non oltre le punte.','Il coccige scende, la testa sale.','Spalle basse, gomiti pesanti.','Se le spalle bruciano, abbassa un po’ le braccia.']},
+ br9090:{i:[st('Supino, piedi al muro: anche e ginocchia a 90 gradi.',sB90,5)],l:[st('Inspira dal naso 4 secondi: si allargano le coste basse.',sB90,4,'in',.4),st('Espira dalla bocca 6 secondi, come in una cannuccia.',sB90,6,'out',.3),st('Pausa.',sB90,2,'hold0',.1)]},
+ brres:{i:[st('Siediti comodo, schiena lunga. Respira solo dal naso.',pSit,4)],l:BR4(pSit,5,0,5,0)},
+ brbox:{i:[st('Siediti comodo, schiena lunga.',pSit,3)],l:BR4(pSit,4,4,4,4)},
+ brlong:{i:[st('Sdraiati, ginocchia piegate, lascia pesare il corpo.',sBl,4)],l:BR4(sBl,4,0,8,0)},
+ silk:{i:[st('In piedi, ginocchia morbide, peso al centro. Una mano sul fianco.',pc([185,180],0),4)],l:pC.map((p,j)=>st(j?'':'La mano disegna un grande cerchio davanti a te: il movimento parte dalla vita, il peso la segue.',p,1.3,j<3?'in':'out',.5)),rem:['Lento e continuo, senza fermarti.','Il bacino guida, la mano segue.','Dopo 6 cerchi cambia mano e direzione.']},
+ yunshou:{i:[st('Passo laterale, ginocchia flesse.',PF({sq:.35,L1:[190,180]}),3,null,.4)],l:[st('La mano sinistra sale davanti al viso, la destra scende davanti all’addome. Il bacino ruota, lo sguardo segue la mano alta.',pyL,4,'in',.5),st('Le mani si scambiano come nuvole e il peso passa all’altra gamba.',pyR,4,'out',.5)]},
+ bdj:{i:[st('In piedi, piedi paralleli, respiro lento.',pst,3)],l:[...BDJ1,...BDJ2,...BDJ3,...BDJ4,...BDJ5,...BDJ6,...BDJ7,...BDJ8],rem:['Ogni movimento 6-8 volte.','Respiro lento e sincronizzato con il movimento.']},
+ bdj2:{i:[st('In piedi, piedi paralleli, respiro lento.',pst,3)],l:[...BDJ1,...BDJ2,...BDJ4,...BDJ8]},
+ sunsal:{i:[st('Montagna: in piedi, piedi uniti.',pSs,3)],l:[st('Braccia in alto, inspira.',sUp,3,'in',.3),st('Piegati in avanti, espira.',sFold,3,'out',.4),st('Mezzo sollevamento: schiena lunga, inspira.',sHalf,3,'in',.4),st('Indietro in plank.',sPlank,3,'out',.7),st('Scendi controllato.',sLow,3,'out',.9),st('Cobra: petto in avanti, inspira.',sCobra,3,'in',.5),st('Cane a testa in giù: 5 respiri.',sDog,8,'out',.6),st('Porta i piedi alle mani.',sFold,3,'in',.4),st('Risali, braccia in alto.',sUp,3,'in',.3),st('Montagna.',pSs,3,'out',.2)]},
+ catcow:{i:[st('Quadrupedia: mani sotto le spalle, ginocchia sotto le anche.',sQ(0),3)],l:[st('Inspira: estendi la colonna, sguardo avanti.',sCow,4,'in',.4),st('Espira: arrotonda la schiena vertebra per vertebra.',sCat,4,'out',.5)]},
+ k2w:{i:[st('Piede a qualche cm dal muro, tallone a terra.',sK0,3)],l:[st('Porta il ginocchio a toccare il muro senza alzare il tallone.',sK1,3,'out',.5),st('Torna indietro.',sK0,2,'in',.2)]},
+ hip9090:{i:[st('Seduto: gamba davanti e gamba dietro piegate a 90 gradi.',p90a,3)],l:[st('Solleva le ginocchia e ruotale dall’altra parte.',p90m,2.5,'in',.5),st('Appoggia dall’altro lato.',p90b,2.5,'out',.4),st('E ritorna.',p90m,2.5,'in',.5),st('',p90a,2.5,'out',.4)]},
+ openbk:{i:[st('Visto dall’alto: sdraiato su un fianco, ginocchia piegate, braccia avanti.',tOb0,3)],l:[st('Apri il braccio sopra come la pagina di un libro, espira, lo sguardo segue la mano.',tOb1,2,'out',.4),st('',tOb2,2,'out',.4),st('Richiudi lentamente.',tOb0,3,'in',.2)]},
+ thread:{i:[st('Quadrupedia.',sQ(0),3)],l:[st('Infila il braccio sotto il corpo ruotando il busto.',sThr,3,'out',.4),st('Poi aprilo verso il soffitto.',sThO,3,'in',.4)]},
+ wallsl:{i:[st('Schiena, testa e avambracci al muro.',pWw,3)],l:[st('Fai scivolare le braccia in alto mantenendo il contatto, espira.',pWy,3,'out',.6),st('Torna giù.',pWw,3,'in',.4)]},
+ disloc:{i:[st('Presa larga su un bastone, braccia tese davanti.',sD0,3)],l:[st('Porta le braccia tese sopra la testa.',sD1,2,'in',.5),st('E dietro, senza piegare i gomiti.',sD2,2,'out',.6),st('Ritorna sopra.',sD1,2,'in',.5),st('E davanti.',sD0,2,'out',.3)]},
+ hang:{i:[st('Appeso alla sbarra, braccia tese.',sHang,3,null,.6)],l:[st('Lascia allungare le spalle, inspira.',sHang,4,'in',.6),st('Espira, rilassa.',sHang,5,'out',.6)]},
+ bridge:{i:[st('Supino, ginocchia piegate, piedi a terra.',sBr0,3)],l:[st('Solleva il bacino espirando.',sBr1,2,'out',.8),st('Tieni 5 secondi stringendo i glutei.',sBr1,5,'hold',1),st('Scendi piano.',sBr0,3,'in',.3)]},
+ hinge:{i:[st('Bastone lungo la schiena: tocca testa, dorso e osso sacro.',sHg0,3)],l:[st('Porta le anche indietro mantenendo i tre contatti.',sHg1,3,'in',.6),st('Torna su spingendo le anche avanti.',sHg0,3,'out',.6)]},
+ sl_bal:{i:[st('In piedi, peso sulla gamba di appoggio, ginocchio morbido.',pSs,3)],l:[st('Solleva lentamente il ginocchio all’altezza dell’anca.',pSu,3,'in',.6),st('Tieni: respira con calma.',pSu,8,'hold',.8),st('Appoggia piano.',pSs,2,'out',.2),st('Ora l’altra gamba.',pSu2,3,'in',.6),st('Tieni.',pSu2,8,'hold',.8),st('Appoggia.',pSs,2,'out',.2)]},
+ childp:{i:[st('In ginocchio, siediti sui talloni e allunga le braccia avanti.',sChild,4)],l:[st('Inspira mandando l’aria nella schiena e nei fianchi.',sChild,4,'in',.3),st('Espira e lasciati andare.',sChild,5,'out',.2)]},
+ wgs:{i:[st('Affondo profondo, mano a terra all’interno del piede davanti.',sW0,3)],l:[st('Gomito verso la caviglia.',sW1,3,'out',.5),st('Ruota e apri il braccio al cielo, inspira.',sW2,3,'in',.5),st('Torna giù.',sW0,2,'out',.3)]}};
+PRAC.yin={i:[st('Flusso interno lungo: respiro, Baduanjin, nuvole, seta, albero.',pst,3)],l:[...BR4(pSit,5,0,5,0),...BR4(pSit,5,0,5,0),...PRAC.bdj.l,...PRAC.yunshou.l,...PRAC.yunshou.l,...PRAC.silk.l,...PRAC.zhan.i,...PRAC.zhan.l,...PRAC.zhan.l]};
+Object.assign(MEX,{zhan:[['quadriceps','front-deltoids'],['gluteal','trapezius','abs','calves']],silk:[['quadriceps','gluteal'],['obliques','front-deltoids','adductor']],yunshou:[['quadriceps','obliques'],['gluteal','front-deltoids','adductor']],bdj:[['quadriceps','gluteal','front-deltoids'],['hamstring','obliques','calves','trapezius','lower-back']],sl_bal:[['gluteal','quadriceps'],['calves','abs','obliques','adductor']],sunsal:[['chest','front-deltoids','hamstring'],['triceps','abs','lower-back','calves']],catcow:[['lower-back','abs'],['upper-back','trapezius']],k2w:[['calves'],['quadriceps']],hip9090:[['gluteal','adductor'],['obliques','lower-back']],openbk:[['chest','obliques'],['front-deltoids','upper-back']],thread:[['upper-back','obliques'],['back-deltoids','trapezius']],wallsl:[['trapezius','front-deltoids'],['upper-back','back-deltoids']],disloc:[['front-deltoids','chest'],['back-deltoids','trapezius']],hang:[['forearm','upper-back'],['trapezius','abs']],bridge:[['gluteal'],['hamstring','lower-back']],hinge:[['hamstring','gluteal'],['lower-back']],childp:[['lower-back','upper-back'],['gluteal']],wgs:[['hamstring','adductor','gluteal'],['obliques','chest','quadriceps']],br9090:[['abs','obliques'],[]],brres:[['abs','obliques'],[]],brbox:[['abs','obliques'],[]],brlong:[['abs','obliques'],[]]});
+MEX.bdj2=MEX.bdj;MEX.yin=MEX.bdj;
+const BRW={in:'Inspira',out:'Espira',hold:'Trattieni',hold0:'Resta vuoto'};
+function pracHtml(k){if(!PRAC[k])return'';const m=IN[k].m;return`<div class="anim prat"><svg viewBox="0 0 200 200" role="img" aria-label="Simulazione della pratica"><g data-pfig></g></svg><p class="pcue" id="pCue"></p><p class="pbr"><span id="pBr"></span> <span class="hint" id="pLeft"></span></p>
+ <div class="row" style="justify-content:center;gap:6px;flex-wrap:wrap"><select id="pMin" style="width:auto" aria-label="Minuti">${[...new Set([2,3,5,m,10,15].filter(x=>x<=Math.max(15,m)))].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${n===m?'selected':''}>${n} min</option>`).join('')}</select><button class="btn sm pri" id="pGo">Avvia la guida</button><button class="btn sm" id="pPause">Pausa</button><button class="btn sm" id="pVo" aria-pressed="${vVoice}">${vVoice?'Voce sì':'Voce no'}</button></div></div>`}
+function pracRun(root,k){const Q=PRAC[k];if(!Q)return()=>{};const g=root.querySelector('[data-pfig]'),mus=root.querySelector('[data-mus]');const ease=x=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,x)));
+ const fk0=new Map();const FK=p=>{if(!fk0.has(p))fk0.set(p,pfk(p));return fk0.get(p)};
+ let guided=false,end=0,paused=false,acc=0,t0=performance.now(),raf,idx=0,loop=-1,stepT=0,prev=Q.i[0].p,prevB=0,lastCue='',said=0,ri=0,done=false;
+ const seq=()=>loop<0?Q.i:Q.l;const cueEl=root.querySelector('#pCue'),brEl=root.querySelector('#pBr'),left=root.querySelector('#pLeft');
+ const speak=t=>{if(guided&&vVoice&&t)try{speechSynthesis.cancel();speechSynthesis.speak(voiceUtt(t))}catch(e){}};
+ const enter=()=>{const S0=seq()[idx];if(S0.s&&S0.s!==lastCue){lastCue=S0.s;cueEl.textContent=S0.s;if(loop<2||Q.l.length>6)speak(S0.s);else if(S0.b&&said++%2===0&&loop<4)speak(BRW[S0.b]||'')}if(loop>=2&&idx===0&&Q.rem&&loop%4===0){const r=Q.rem[ri++%Q.rem.length];cueEl.textContent=r;lastCue=r;speak(r)}};
+ const reset=()=>{idx=0;loop=Q.i.length?-1:0;stepT=0;prev=(Q.i[0]||Q.l[0]).p;lastCue='';said=0;enter()};
+ const frame=now=>{const dt=paused?0:now-t0;t0=now;stepT+=dt/1000;let S0=seq()[idx];
+  while(stepT>=S0.d){stepT-=S0.d;prev=S0.p;prevB=S0.b==='in'?1:S0.b==='out'||S0.b==='hold0'?0:prevB;idx++;if(idx>=seq().length){idx=0;loop++}S0=seq()[idx];enter()}
+  const u=stepT/S0.d;const fr=pFrame(prev,S0.p,FK(prev),FK(S0.p),ease(u));
+  let b=S0.b==='in'?prevB+(1-prevB)*ease(u):S0.b==='out'?prevB*(1-ease(u)):S0.b==='hold0'?0:S0.b==='hold'?prevB:.45+.25*Math.sin(now/800);
+  g.innerHTML=pSvg(fr,b);if(mus)mus.style.setProperty('--w',(S0.w??.4).toFixed(2));
+  brEl.textContent=S0.b?BRW[S0.b]+' · '+Math.ceil(S0.d-stepT)+'"':'';
+  if(guided){const r=Math.max(0,Math.ceil((end-Date.now())/1000));left.textContent='Restano '+Math.floor(r/60)+':'+String(r%60).padStart(2,'0');if(r<=0&&!done){done=true;guided=false;cueEl.textContent='Fatto. Bel lavoro: resta un momento in ascolto del corpo.';try{speechSynthesis.cancel();if(vVoice)speechSynthesis.speak(voiceUtt('Fatto. Bel lavoro.'))}catch(e){}const mn=+root.querySelector('#pMin').value;logInternal(IN[k].n,mn);const bt=root.querySelector('#pGo');bt.textContent='Registrata';bt.disabled=true}}
+  else if(!done)left.textContent='';raf=requestAnimationFrame(frame)};
+ reset();raf=requestAnimationFrame(frame);
+ root.querySelector('#pGo').onclick=e=>{guided=true;done=false;paused=false;end=Date.now()+(+root.querySelector('#pMin').value)*60000;e.target.textContent='Ricomincia';root.querySelector('#pPause').textContent='Pausa';reset()};
+ root.querySelector('#pPause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Riprendi':'Pausa';if(paused){end+=0;try{speechSynthesis.cancel()}catch(x){}}};
+ let pausedAt=0;const pb=root.querySelector('#pPause');const oc=pb.onclick;pb.onclick=e=>{oc(e);if(paused)pausedAt=Date.now();else if(pausedAt){end+=Date.now()-pausedAt;pausedAt=0}};
+ root.querySelector('#pVo').onclick=e=>{vVoice=!vVoice;localStorage.setItem('radice-voice',vVoice?'1':'0');e.target.textContent=vVoice?'Voce sì':'Voce no';e.target.setAttribute('aria-pressed',vVoice);if(!vVoice)try{speechSynthesis.cancel()}catch(x){}};
+ return()=>{cancelAnimationFrame(raf);try{speechSynthesis.cancel()}catch(e){}}}
 function animHtml(id){const d=animDef(id);if(!d)return'';return`<div class="anim"><svg viewBox="0 0 200 200" role="img" aria-label="Simulazione del movimento"><line x1="0" y1="${G}" x2="200" y2="${G}" class="gr"/>${d.props||''}<g data-fig></g></svg><div class="row" style="justify-content:center;margin-top:6px"><button class="btn sm" data-aspeed>Più lento</button><button class="btn sm" data-apause>Pausa</button></div></div>`}
 function animRun(root,id){const d=animDef(id);if(!d)return()=>{};const g=root.querySelector('[data-fig]');if(!g)return()=>{};const mus=root.querySelector('[data-mus]');
  const base={...(d.base||{})};const ks=d.k.map((k,i)=>{const o={...(i?d.k[0]:{}),...k};for(const kk in base)if(!(kk in k)||(k[kk]===ST[kk]&&k.anc===ST.anc))o[kk]=base[kk];return o});
@@ -828,11 +958,12 @@ async function offLookup(code){code=String(code).replace(/\D/g,'');if(code.lengt
  const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_it,brands,nutriments,serving_quantity`,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error(r.status===404?'notfound':'net');const j=await r.json();if(j.status!==1||!j.product)throw new Error('notfound');
  const P=j.product,N=P.nutriments||{};const kcal=N['energy-kcal_100g']??(N['energy_100g']!=null?N['energy_100g']/4.184:null);if(kcal==null)throw new Error('nodata');
  return saveMyFood({n:(P.product_name_it||P.product_name||'Prodotto '+code).trim(),b:(P.brands||'').split(',')[0].trim(),code,k:Math.round(kcal),p:r1(+N.proteins_100g||0),c:r1(+N.carbohydrates_100g||0),f:r1(+N.fat_100g||0),g:Math.round(+P.serving_quantity||100),src:'barcode'})}
-function scanBarcode(onFood){let stream=null,stop=false;const BD='BarcodeDetector' in window;const live=BD&&navigator.mediaDevices?.getUserMedia&&!window.claude;
+function scanBarcode(onFood,o={}){let stream=null,stop=false;const BD='BarcodeDetector' in window;const live=BD&&navigator.mediaDevices?.getUserMedia&&!window.claude;
  modal(`<h2>Codice a barre</h2>${live?`<div style="position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:4/3"><video id="bcV" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;left:12%;right:12%;top:40%;height:20%;border:2px solid #5fd3c4;border-radius:12px"></div></div><p class="hint" id="bcS">Inquadra il codice a barre.</p>`:''}
  <div class="row" style="margin-top:10px"><label class="btn sm" style="margin:0">Foto del codice<input type="file" id="bcF" accept="image/*" capture="environment" hidden></label></div>
  <label for="bcC" style="margin-top:12px">Oppure scrivi il numero sotto le barre</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="bcC" inputmode="numeric" placeholder="es. 8001234567890" style="flex:1;min-width:0"><button class="btn pri" id="bcGo">Cerca</button></div><p class="hint" id="bcM"></p>
- <p class="hint">Dati da Open Food Facts, il database aperto dei prodotti alimentari. I prodotti trovati restano tra i tuoi alimenti, anche senza connessione.</p><button class="btn" data-close style="margin-top:6px">Chiudi</button>`);
+ <p class="hint">Dati da Open Food Facts, il database aperto dei prodotti alimentari. I prodotti trovati restano tra i tuoi alimenti, anche senza connessione.</p>${o.back?`<button class="btn" id="bcBack" style="margin-top:6px">${esc(o.backLabel||'Indietro')}</button>`:'<button class="btn" data-close style="margin-top:6px">Chiudi</button>'}`);
+ if(o.back)$('#bcBack').onclick=()=>{stop=true;stream?.getTracks().forEach(t=>t.stop());o.back()};
  const msg=t=>{const e=$('#bcM');if(e)e.textContent=t};const end=()=>{stop=true;stream?.getTracks().forEach(t=>t.stop())};
  const found=async code=>{if(stop)return;end();msg('Cerco '+code+'…');try{const f=await offLookup(code);closeModal();onFood(f)}catch(e){msg(e.message==='notfound'?'Prodotto non trovato: crealo tu con “Crea alimento”.':e.message==='nodata'?'Il prodotto non ha i valori nutrizionali: crealo tu.':e.message==='code'?'Il codice deve avere almeno 8 cifre.':'Non riesco a raggiungere Open Food Facts'+(window.claude?' da dentro Claude: apri Radice dal browser.':'. Controlla la connessione.'))}};
  const obs=new MutationObserver(()=>{if(!$('#bcC')){end();obs.disconnect()}});obs.observe($('#sheet'),{childList:true});
@@ -843,12 +974,15 @@ function scanBarcode(onFood){let stream=null,stop=false;const BD='BarcodeDetecto
 function foodForm(onDone,pre={}){modal(`<h2>${pre.id?'Modifica alimento':'Crea alimento'}</h2><p class="hint">Valori per 100 g, li trovi sull’etichetta.</p><div class="grid2" style="gap:0 12px"><div><label for="mfN">Nome</label><input id="mfN" value="${esc(pre.n||'')}"></div><div><label for="mfG">Porzione tipica (g)</label><input id="mfG" inputmode="decimal" value="${esc(pre.g||100)}"></div><div><label for="mfK">Calorie</label><input id="mfK" inputmode="decimal" value="${esc(pre.k??'')}"></div><div><label for="mfP">Proteine g</label><input id="mfP" inputmode="decimal" value="${esc(pre.p??'')}"></div><div><label for="mfC">Carboidrati g</label><input id="mfC" inputmode="decimal" value="${esc(pre.c??'')}"></div><div><label for="mfF">Grassi g</label><input id="mfF" inputmode="decimal" value="${esc(pre.f??'')}"></div></div>
  <div class="row" style="margin-top:12px"><button class="btn pri" id="mfOk">Salva</button><button class="btn" data-close>Annulla</button></div>`);
  $('#mfOk').onclick=()=>{const n=$('#mfN').value.trim(),k=num($('#mfK').value);if(!n||k==null)return toast('Servono almeno nome e calorie');const f=saveMyFood({id:pre.id,n,g:num($('#mfG').value)||100,k,p:num($('#mfP').value)||0,c:num($('#mfC').value)||0,f:num($('#mfF').value)||0,src:pre.src||'mio'});closeModal();toast('Salvato tra i tuoi alimenti');onDone?.(f)}}
-function recipeForm(onDone){const ing=[];const draw=()=>{const tot=ing.reduce((t,x)=>({g:t.g+x.g,k:t.k+x.per.k*x.g/100,p:t.p+x.per.p*x.g/100,c:t.c+x.per.c*x.g/100,f:t.f+x.per.f*x.g/100}),{g:0,k:0,p:0,c:0,f:0});
+function recipeForm(onDone,st={}){const ing=st.ing||[];const draw=()=>{const tot=ing.reduce((t,x)=>({g:t.g+x.g,k:t.k+x.per.k*x.g/100,p:t.p+x.per.p*x.g/100,c:t.c+x.per.c*x.g/100,f:t.f+x.per.f*x.g/100}),{g:0,k:0,p:0,c:0,f:0});
  $('#rcL').innerHTML=ing.map((x,i)=>`<div class="item"><div class="tx"><b>${esc(x.n)}</b><span class="hint">${x.g} g · ${Math.round(x.per.k*x.g/100)} kcal</span></div><button class="btn sm" data-rcx="${i}">×</button></div>`).join('')||'<p class="hint">Aggiungi gli ingredienti con i grammi crudi.</p>';
  $('#rcT').textContent=ing.length?`Totale ${Math.round(tot.k)} kcal · P ${r1(tot.p)} · C ${r1(tot.c)} · G ${r1(tot.f)} g · ${tot.g} g di ingredienti`:'';$('#rcL').querySelectorAll('[data-rcx]').forEach(b=>b.onclick=()=>{ing.splice(+b.dataset.rcx,1);draw()});return tot};
- modal(`<h2>Crea ricetta</h2><label for="rcN">Nome</label><input id="rcN" placeholder="es. Porridge proteico"><label for="rcQ">Cerca ingrediente</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="rcQ" autocomplete="off" style="flex:1;min-width:0"><input id="rcG" inputmode="decimal" placeholder="g" style="width:80px"></div><div id="rcR" class="opts" style="margin-top:6px"></div><div id="rcL" style="margin-top:8px"></div><p class="hint" id="rcT"></p>
- <div class="grid2" style="gap:0 12px"><div><label for="rcW">Peso finale cotto (g, facoltativo)</label><input id="rcW" inputmode="decimal" placeholder="lascia vuoto se non cambia"></div><div><label for="rcS">Porzioni</label><input id="rcS" inputmode="numeric" value="1"></div></div>
+ modal(`<h2>Crea ricetta</h2><label for="rcN">Nome</label><input id="rcN" placeholder="es. Porridge proteico" value="${esc(st.n||'')}"><label for="rcQ">Cerca ingrediente</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input id="rcQ" autocomplete="off" style="flex:1;min-width:0"><input id="rcG" inputmode="decimal" placeholder="g" style="width:80px"></div><button class="btn sm pri" id="rcBar" style="margin-top:8px">Codice a barre</button><div id="rcR" class="opts" style="margin-top:6px"></div><div id="rcL" style="margin-top:8px"></div><p class="hint" id="rcT"></p>
+ <div class="grid2" style="gap:0 12px"><div><label for="rcW">Peso finale cotto (g, facoltativo)</label><input id="rcW" inputmode="decimal" placeholder="lascia vuoto se non cambia" value="${esc(st.w||'')}"></div><div><label for="rcS">Porzioni</label><input id="rcS" inputmode="numeric" value="${esc(st.s||1)}"></div></div>
  <div class="row" style="margin-top:12px"><button class="btn pri" id="rcOk">Salva ricetta</button><button class="btn" data-close>Annulla</button></div>`);draw();
+ const snap=()=>({ing,n:$('#rcN').value,w:$('#rcW').value,s:$('#rcS').value});
+ $('#rcBar').onclick=()=>{const s0=snap();scanBarcode(f=>recipeForm(onDone,{...s0,pend:f}),{back:()=>recipeForm(onDone,s0),backLabel:'Torna alla ricetta'})};
+ if(st.pend){const f=st.pend;$('#rcR').innerHTML=`<div class="note" style="margin:0"><b>${esc(f.n)}</b> <span class="hint">${f.k} kcal/100 g</span><div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:nowrap"><label for="rcPg" style="margin:0">Grammi</label><input id="rcPg" inputmode="decimal" value="${esc(f.g||100)}" style="width:90px"><button class="btn sm pri" id="rcPok">Aggiungi ingrediente</button></div></div>`;$('#rcPg').focus();$('#rcPok').onclick=()=>{const g=num($('#rcPg').value);if(!g)return toast('Scrivi i grammi');ing.push({n:f.n,g,per:{k:f.k,p:f.p,c:f.c,f:f.f}});$('#rcR').innerHTML='';draw()}}
  $('#rcQ').oninput=()=>{const t=nrm($('#rcQ').value.trim());const R=t.length<2?[]:foodSearch(t).slice(0,6);$('#rcR').innerHTML=R.map((f,i)=>`<button class="btn sm" data-rci="${i}" style="justify-content:space-between"><span>${esc(f.n)}</span><span class="hint">${f.k} kcal/100 g</span></button>`).join('');$('#rcR').querySelectorAll('[data-rci]').forEach(b=>b.onclick=()=>{const f=R[+b.dataset.rci];const g=num($('#rcG').value)||f.g||100;ing.push({n:f.n,g,per:{k:f.k,p:f.p,c:f.c,f:f.f}});$('#rcQ').value='';$('#rcG').value='';$('#rcR').innerHTML='';draw()})};
  $('#rcOk').onclick=()=>{const n=$('#rcN').value.trim();if(!n||!ing.length)return toast('Servono nome e almeno un ingrediente');const tot=draw();const W=num($('#rcW').value)||tot.g;const sv=Math.max(1,num($('#rcS').value)||1);const per=x=>r1(x/W*100);
   const f=saveMyFood({n,g:Math.round(W/sv),k:Math.round(tot.k/W*100),p:per(tot.p),c:per(tot.c),f:per(tot.f),src:'ricetta',ing});closeModal();toast('Ricetta salvata: '+Math.round(W/sv)+' g a porzione');onDone?.(f)}}
@@ -1177,8 +1311,8 @@ function modal(h){$('#sheet').innerHTML=h;$('#modal').classList.add('on');$('#sh
 function closeModal(){$('#modal').classList.remove('on');$('#sheet').classList.remove('vsheet');clearTimeout(bT);bT=null;animStop?.();animStop=null;try{vRec?.abort()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
-function info(k){const x=IN[k];modal(`<span class="pill">${x.t} · ${x.m} min</span><h2 style="margin-top:10px">${esc(x.n)}</h2><ol class="steps">${x.s.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="hint">${esc(x.w)}</p><div class="row">${x.br?`<button class="btn pri" data-breath="${x.br}">Guida al ritmo</button>`:''}<button class="btn" id="logIn">Registra ${x.m} min</button><button class="btn" data-close>Chiudi</button></div>`);
- $('#logIn').onclick=()=>{logInternal(x.n,x.m);closeModal()}}
+function info(k){const x=IN[k];modal(`<span class="pill">${x.t} · ${x.m} min</span><h2 style="margin-top:10px">${esc(x.n)}</h2>${pracHtml(k)}${musHtml(k)}${x.t==='Respiro'?'<p class="hint">Il muscolo principale del respiro è il diaframma, sotto le costole: nella mappa vedi gli addominali e i fianchi che lo accompagnano.</p>':''}<ol class="steps">${x.s.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="hint">${esc(x.w)}</p><div class="row">${x.br?`<button class="btn pri" data-breath="${x.br}">Guida al ritmo</button>`:''}<button class="btn" id="logIn">Registra ${x.m} min</button><button class="btn" data-close>Chiudi</button></div>`);
+ $('#logIn').onclick=()=>{logInternal(x.n,x.m);closeModal()};animStop?.();animStop=PRAC[k]?pracRun($('#modal'),k):null}
 function logInternal(name,m){const ts=Date.now();const s={id:'s_'+ts,ts,date:today(),key:'P',name,ready:readiness(todayCheck()),mode:'pratica',min:m,intMin:m,extMin:0,rpe:null,pain:null,note:'',ex:[],upd:ts};S.sessions.push(s);save('session',s);toast(m+' minuti di pratica interna registrati');route()}
 const BR={ris:{n:'Respirazione risonante',p:[['Inspira',5],['Espira',5]],m:5},box:{n:'Respiro quadrato',p:[['Inspira',4],['Trattieni',4],['Espira',4],['Vuoto',4]],m:3},lungo:{n:'Espirazione lunga',p:[['Inspira',4],['Espira',8]],m:3}};
 let bT=null;
