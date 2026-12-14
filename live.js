@@ -16,9 +16,11 @@ export const MODES={
  push:{n:'Piegamenti',kind:'rep',tip:''},
  press:{n:'Spinta sopra la testa',kind:'rep',tip:''},
  plank:{n:'Plank',kind:'hold',tip:''},
+ raise:{n:'Alzate laterali',kind:'rep',tip:''},
+ curl:{n:'Curl',kind:'rep',tip:''},
  zhan:{n:'Zhan zhuang (albero)',kind:'hold',tip:''}
 };
-export const MODE_OF={backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
+export const MODE_OF={latraise:'raise',curl:'curl',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
 let landmarker=null;
 async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Carico il modello di Valerio (circa 20 MB, solo la prima volta)…');
@@ -39,6 +41,8 @@ export const NEED={squat:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e cav
  push:{req:['s','e','w','h'],opt:['a','k'],lbl:'spalla, gomito, polso e anca',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
  press:{req:[],opt:[],lbl:'spalle, gomiti e polsi',place:'Telefono di fronte a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  plank:{req:['s','h'],opt:['a','k'],lbl:'spalla, anca e ginocchio o caviglia',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
+ raise:{req:[],opt:[],lbl:'spalle, gomiti e anche',place:'Telefono di fronte a te, in verticale, a 1,5-2 metri: dalla testa alle anche.'},
+ curl:{req:['s','e','w'],opt:['h'],lbl:'spalla, gomito e polso',place:'Telefono di lato a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  zhan:{req:[],opt:[],lbl:'spalle, anche e ginocchia',place:'Telefono di fronte a te, a 2 metri, all’altezza della pancia. I piedi possono restare fuori.'}};
 for(const k in MODES)MODES[k].tip=NEED[k].place;
 const PTN={s:'spalla',e:'gomito',w:'polso',h:'anca',k:'ginocchio',a:'caviglia',ear:'orecchio'};
@@ -76,6 +80,17 @@ export function makeAnalyzer(mode){const st={reps:0,phase:'up',min:999,max:0,hol
    if(st.phase==='up'){st.max=Math.max(st.max,el);if(wr>sh-.02)st.phase='down'}
    if(st.reps===0&&st.phase==='up'&&wr>sh-.02)st.phase='down';
    if(vv(p,L.lh)&&vv(p,L.rh)){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l=sev(lean,12,20);if(l)issue('lean','Non inarcare la schiena: addome e glutei attivi',l,[[L.ls,L.lh],[L.rs,L.rh]])}}
+  else if(mode==='raise'){if(![L.ls,L.rs,L.le,L.re,L.lh,L.rh].every(i=>vv(p,i)))return{need:true,miss:['s','e','h']};
+   const ab=sm('a',(ang(p[L.lh],p[L.ls],p[L.le])+ang(p[L.rh],p[L.rs],p[L.re]))/2);m={Braccia:ab};const ARM=[[L.ls,L.le],[L.le,L.lw],[L.rs,L.re],[L.re,L.rw]];
+   if(st.phase==='up'&&ab>60){st.phase='top';st.max=0}
+   if(st.phase==='top'){st.max=Math.max(st.max,ab);const l=ab>118?2:ab>102?1:0;if(l)issue('high','Fermati all’altezza delle spalle',l,ARM);
+    const df=Math.abs(ang(p[L.lh],p[L.ls],p[L.le])-ang(p[L.rh],p[L.rs],p[L.re]));if(df>18)issue('asym','Sali uguale con le due braccia',df>28?2:1,ARM);
+    if(ab<30){st.phase='up';st.depths.push(st.max);repDone(()=>{if(st.max<70)issue('depth','Sali fino all’altezza delle spalle',1,ARM)})}}
+   const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l2=sev(lean,10,18);if(l2)issue('swing','Niente slancio: busto fermo',l2,[[L.ls,L.lh],[L.rs,L.rh]])}
+  else if(mode==='curl'){const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};
+   if(st.phase==='up'&&el<120){st.phase='down';st.min=999}
+   if(st.phase==='down'){st.min=Math.min(st.min,el);if(el>150){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>70)issue('depth','Chiudi di più il gomito in alto',1,[[S.e,S.w]])})}}
+   if(vv(p,S.h)){const drift=Math.abs(ang(p[S.h],p[S.s],p[S.e]));const l=drift>40?2:drift>25?1:0;if(l)issue('elbow','Gomito fermo vicino al fianco',l,[[S.s,S.e]]);const lean=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);const l2=sev(lean,10,18);if(l2)issue('swing','Niente slancio: busto fermo',l2,[[S.s,S.h]])}}
   else if(mode==='plank'){const end=vv(p,S.a)?S.a:vv(p,S.k)?S.k:null;if(end==null)return{need:true,miss:['k']};
    const line=sm('l',ang(p[S.s],p[S.h],p[end]));m={'Linea del corpo':line};const l=line<150?2:line<162?1:0;
    if(!l){st.holdOk+=dt}else issue('hips',p[S.h].y>(p[S.s].y+p[end].y)/2?'Bacino che cade: alzalo un poco':'Bacino troppo alto: abbassalo',l,[[S.s,S.h],[S.h,S.k],[S.k,S.a]]);st.hold+=dt;
