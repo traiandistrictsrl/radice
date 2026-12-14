@@ -32,7 +32,7 @@ export const MODES={
  farmer:{n:'Farmer walk',kind:'hold',tip:''},
  zhan:{n:'Zhan zhuang (albero)',kind:'hold',tip:''}
 };
-export const MODE_OF={latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
+export const MODE_OF={cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
 let landmarker=null;
 async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Carico il modello di Valerio (circa 20 MB, solo la prima volta)…');
@@ -147,11 +147,11 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
   else if(mode==='pushd'){const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};
    if(st.phase==='up'&&el>130){st.phase='down';st.max=0}
    if(st.phase==='down'){st.max=Math.max(st.max,el);if(el<95){st.phase='up';const d=st.max;st.depths.push(d);repDone(()=>{if(d<158)issue('depth','Distendi del tutto il gomito in basso',d<145?2:1,[[S.e,S.w]])})}}
-   if(vv(p,S.h)){const drift=ang(p[S.h],p[S.s],p[S.e]);const l=drift>40?2:drift>25?1:0;if(l)issue('elbow','Gomiti fermi vicino ai fianchi',l,[[S.s,S.e]])}}
+   if(SUB!=='oh'&&vv(p,S.h)){const drift=ang(p[S.h],p[S.s],p[S.e]);const l=drift>40?2:drift>25?1:0;if(l)issue('elbow','Gomiti fermi vicino ai fianchi',l,[[S.s,S.e]])}}
   else if(mode==='legpr'){const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};
    if(st.phase==='up'&&knee<140){st.phase='down';st.min=999}
    if(st.phase==='down'){st.min=Math.min(st.min,knee);if(knee>160){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>100)issue('depth','Scendi di più: ginocchia verso il petto, schiena appoggiata',d>115?2:1,[[S.h,S.k],[S.k,S.a]])})}}
-   if(knee>176)issue('lock','Non bloccare le ginocchia in alto',1,[[S.h,S.k],[S.k,S.a]])}
+   if(SUB!=='ext'&&knee>176)issue('lock','Non bloccare le ginocchia in alto',1,[[S.h,S.k],[S.k,S.a]])}
   else if(mode==='hipth'){const hip=sm('h',ang(p[S.s],p[S.h],p[S.k]));m={Anca:hip};
    if(st.phase==='up'&&hip<130){st.phase='down';st.max=0}
    if(st.phase==='down'&&hip>150){st.phase='top';st.max=0;st.hold=0}
