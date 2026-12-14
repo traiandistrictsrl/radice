@@ -29,7 +29,7 @@ async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Ca
 
 // voce
 let voiceOn=true,lastSaid={},speakQ=0;
-function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;lastSaid[key]=now;if(speechSynthesis.speaking&&key!=='rep')return;const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';u.rate=1.05;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('it'));if(v)u.voice=v;if(key==='rep')speechSynthesis.cancel();speechSynthesis.speak(u)}
+function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;lastSaid[key]=now;if(speechSynthesis.speaking&&key!=='rep')return;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep')speechSynthesis.cancel();speechSynthesis.speak(u)}
 const NUM=['zero','uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci','undici','dodici','tredici','quattordici','quindici','sedici','diciassette','diciotto','diciannove','venti'];
 
 // Analizzatore per modalità
