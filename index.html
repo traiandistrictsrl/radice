@@ -215,7 +215,7 @@ body.focus header.top,body.focus nav.tabs{display:none}body.focus main{padding-b
 .lastp{display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(95,211,196,.16);color:#8fe6da;font-size:14px;font-weight:600;margin:10px 0 4px}
 .fsets{display:grid;grid-template-columns:28px repeat(3,minmax(0,1fr)) 54px;gap:8px;align-items:center;margin-top:12px}.fsets .h{font-size:12px;color:var(--mut);text-align:center}.fsets input{min-height:52px;text-align:center;font-size:19px;font-weight:700;padding:6px}.fsets .chk{width:54px;height:52px;border-radius:14px}
 .acts{display:flex;gap:8px;margin-top:16px}.acts .btn{flex:1;padding:10px}.acts .btn.i{flex:none;width:52px;padding:0}
-.cta{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:8px;margin-top:22px;z-index:5}.cta .btn{min-height:58px;font-size:17px}.cta .pri{flex:1}
+.cta{position:sticky;bottom:calc(96px + env(safe-area-inset-bottom));display:flex;gap:8px;margin-top:22px;z-index:5}.cta .btn{min-height:58px;font-size:17px}.cta .pri{flex:1}
 .minibars{display:flex;align-items:flex-end;gap:6px;height:70px;margin:12px 0}.minibars i{flex:1;border-radius:5px 5px 2px 2px;background:rgba(95,211,196,.4)}.minibars i:last-child{background:var(--int)}
 </style>
 </head>
@@ -496,7 +496,7 @@ function dial(ext,int,tE,tI,center,sub){const R=82,C=2*Math.PI*R;const fe=Math.m
 
 function vOggi(){const p=S.profile;const c=todayCheck();const sc=readiness(c);const z=zone(sc);const day=dayFor(today());const [w0,w1]=weekRange();
  const n=nutri(p);let hero;
- if(!S.plan)hero=`<div class="kick">Primo passo</div><h2>Valutazione funzionale</h2><p class="hint" style="margin:0">11 test, circa 15 minuti. Il piano nasce da qui.</p><a class="btn pri big" href="#valuta">Inizia la valutazione</a>`;
+ if(!S.plan)hero=`<div class="kick">Primo passo</div><h2>Valutazione funzionale</h2><p class="hint" style="margin:0">11 test, circa 15 minuti. Il piano nasce da qui.</p><a class="btn pri big" href="#valuta">Inizia la valutazione</a><button class="hint" id="oSkip" style="background:none;border:0;text-decoration:underline">Salta e usa un piano tipico</button>`;
  else{const k=z?.k==='rosso'?(S.plan.tpls.I||{key:'I',name:TPLN.I,internal:true}):day;const title=k?(k.internal?'Pratica interna':k.name):'Recupero attivo';
   const desc=k?(k.internal?'30 minuti di respiro, qigong e tai chi':`${k.ex.length} esercizi · circa ${p.min===55?'50-60':p.min} minuti${z?.k==='giallo'?' · volume ridotto':''}${isDeload()?' · settimana di scarico':''}`):'10 minuti di respiro e mobilità';
   const done=S.sessions.filter(s=>s.date===today());const mood=c?.mood||(c?(z?.k==='verde'?'3':z?.k==='rosso'?'1':'2'):'');
@@ -515,7 +515,7 @@ function vOggi(){const p=S.profile;const c=todayCheck();const sc=readiness(c);co
  <a class="glass tile" href="#diario" id="goDiario"><div class="l">Cibo oggi</div><div class="v">${Math.round(T.k)} <small>/ ${n?n.kcal:'–'} kcal</small></div><div class="tr"><i style="width:${n?Math.min(100,T.k/n.kcal*100):0}%;background:var(--int)"></i></div></a></div>
  <button class="glass card valerio" id="vTip" style="width:100%;text-align:left;color:var(--ink);align-items:center"><span class="orb sm"></span><span>${esc(motivate())}</span></button>`}
 const MOODS={1:{sleepH:6.5,sleepQ:3,energy:2,doms:4,stress:3,pain:0},2:{sleepH:7.5,sleepQ:4,energy:4,doms:4,stress:4,pain:0},3:{sleepH:8,sleepQ:5,energy:5,doms:5,stress:4,pain:0}};
-after.oggi=()=>{$('#goDiario')?.addEventListener('click',()=>{foodDay=null});$('#nextBlk')?.addEventListener('click',()=>{rebuild(true);toast('Nuovo blocco: '+blockName(S.plan));location.hash='#piano'});$('#addBia2')?.addEventListener('click',()=>biaForm());$('#doCheck')?.addEventListener('click',checkIn);$('#vTip')?.addEventListener('click',()=>openValerio());
+after.oggi=()=>{$('#goDiario')?.addEventListener('click',()=>{foodDay=null});$('#nextBlk')?.addEventListener('click',()=>{rebuild(true);toast('Nuovo blocco: '+blockName(S.plan));location.hash='#piano'});$('#addBia2')?.addEventListener('click',()=>biaForm());$('#doCheck')?.addEventListener('click',checkIn);$('#vTip')?.addEventListener('click',()=>openValerio());$('#oSkip')?.addEventListener('click',skipAssess);
  document.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{const v=b.dataset.mood;const x={id:'c_'+today(),date:today(),...MOODS[v],mood:v,upd:Date.now()};x.score=readiness(x);const i=S.checkins.findIndex(c=>c.date===x.date);i<0?S.checkins.push(x):S.checkins[i]=x;save('checkin',x);route()})};
 
 function checkIn(){const c=todayCheck()||{sleepH:7,sleepQ:3,energy:3,doms:4,stress:3,pain:0};
@@ -617,7 +617,7 @@ after.sessione=()=>{const a=S.active;if(!a)return;const st=sSteps(a);
   $('#qPause').onclick=()=>{closeModal();location.hash='#oggi'};$('#qSave').onclick=()=>{closeModal();finish()};$('#qDrop').onclick=drop}};
 
 let planTab='sett';
-function vPiano(){if(!S.plan)return `<h1>Allenamento</h1><div class="glass card"><p>Il piano nasce dalla valutazione funzionale: 11 test, circa 15 minuti.</p><a class="btn pri big" href="#valuta">Fai la valutazione</a></div>`;
+function vPiano(){if(!S.plan)return `<h1>Allenamento</h1><div class="glass card"><p>Il piano nasce dalla valutazione funzionale: 11 test, circa 15 minuti.</p><a class="btn pri big" href="#valuta">Fai la valutazione</a><button class="btn" id="pSkip" style="width:100%;margin-top:8px">Salta: usa un piano tipico</button></div>`;
  const P=S.plan;const td=new Date().getDay();
  const seg=`<div class="seg">${[['sett','Settimana'],['eser','Esercizi'],['prat','Pratiche']].map(([k,l])=>`<button class="${planTab===k?'on':''}" data-pt="${k}">${l}</button>`).join('')}</div>`;
  let body;
@@ -630,33 +630,41 @@ function vPiano(){if(!S.plan)return `<h1>Allenamento</h1><div class="glass card"
   const cards=Object.values(P.tpls).map(t=>`<div class="glass card"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><div><h3 style="margin:0">${esc(t.name)}</h3><span class="hint">${t.internal?'30-45 minuti di pratica interna':t.ex.length+' esercizi'}</span></div><button class="btn pri" data-start="${t.internal?'I':t.key}">Inizia</button></div>
   ${t.internal?'':`<details style="margin-top:8px"><summary class="hint">Vedi gli esercizi</summary>${t.ex.map(e=>`<button class="lrow" data-exs="${e.id}"><span>${esc(EX.find(x=>x.id===e.id).n)}<span class="hint">${e.s} × ${e.r[0]}-${e.r[1]}</span></span></button>`).join('')}</details>`}</div>`).join('');
   body=`${P.bkey?`<p class="hint" style="margin:-4px 0 10px">Blocco ${blkNo(P)} · ${esc(BLOCKS[P.bkey].n)} · ${blockDone()?'<b>finito</b>':`settimana ${weekNo()} di ${P.meso}${isDeload()?' (scarico)':''}`}</p>`:''}
-  <div class="glass card"><div class="week">${week}</div></div>${cards}
+  ${S.assess.length?'':'<div class="note">Piano tipico, senza valutazione. <a href="#valuta">Fai i test</a> per adattarlo al tuo corpo.</div>'}<div class="glass card"><div class="week">${week}</div></div>${cards}
   <details class="glass"><summary>Perché questo piano</summary>
   ${P.bkey?`<p>${esc(BLOCKS[P.bkey].d)}</p>`:''}<h3>Priorità dalla valutazione</h3>${P.prio.length?P.prio.map(z=>`<p><b>${AREAS[z]}</b> <span class="hint">· ${CHAIN[z]}</span><br>${FIX[z].map(i=>`<button class="btn sm" data-info="${i}">${esc(IN[i].n)}</button>`).join(' ')}</p>`).join(''):'<p>Nessuna area debole: il piano lavora in modo equilibrato.</p>'}
   <h3>Come progredisci</h3><p>Quando chiudi tutte le serie al massimo del range con la riserva indicata, l’app propone più carico. Ogni 5 settimane cambia il blocco e ruotano i complementari; i fondamentali restano. Se un esercizio resta fermo 3 sedute arriva una variante; se fa male viene sostituito.</p>
   <div class="row"><a class="btn sm" href="#valuta">Rivedi la valutazione</a><button class="btn sm" id="regen">Rigenera il piano</button></div></details>`}
  return `<h1>Allenamento</h1>${seg}${body}`}
-after.piano=()=>{$('#exLib')?.addEventListener('click',()=>exLib());$('#regen')?.addEventListener('click',()=>{rebuild(false);toast('Piano rigenerato');route()});
+after.piano=()=>{$('#pSkip')?.addEventListener('click',skipAssess);$('#exLib')?.addEventListener('click',()=>exLib());$('#regen')?.addEventListener('click',()=>{rebuild(false);toast('Piano rigenerato');route()});
  document.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{planTab=b.dataset.pt;route()});document.querySelectorAll('[data-exs]').forEach(b=>b.onclick=()=>exSheet(b.dataset.exs))};
 
-function vValuta(){const a=lastAssess();const sc=a?areaScores(a):null;
- const res=a?`<div class="glass card"><h2>Mappa funzionale</h2><p class="hint">Valutazione del ${fmtD(a.date)}. In arancione le priorità.</p>
+let aStep=0,aRedo=false;
+function skipAssess(){modal(`<h2>Saltare la valutazione?</h2><p>Ti preparo un piano tipico per il tuo obiettivo. Senza i test gli esercizi potrebbero non essere i più adatti al tuo corpo: niente correttivi mirati sulle zone deboli.</p><p class="hint">Puoi fare la valutazione quando vuoi da Profilo: il piano si adatta da solo.</p><div class="row" style="margin-top:12px"><button class="btn pri" id="skOk">Sì, piano tipico</button><button class="btn" data-close>Faccio i test</button></div>`);
+ $('#skOk').onclick=()=>{closeModal();aRedo=false;if(!S.plan){S.plan=buildPlan(S.profile,null,0,null);save()}toast('Piano tipico pronto');location.hash='#piano'}}
+function vValuta(){const a=lastAssess();
+ if(a&&!aRedo){const sc=areaScores(a);return `<h1>Valutazione</h1><div class="glass card"><h3>Mappa funzionale</h3><p class="hint">Del ${fmtD(a.date)}. In arancione le priorità.</p>
  ${Object.keys(AREAS).map(k=>sc[k]==null?'':`<div class="hbar"><span>${AREAS[k]}</span><span class="tr"><i class="${sc[k]<60?'lo':''}" style="width:${Math.max(3,sc[k])}%"></i></span><b>${sc[k]}</b></div>`).join('')}
- ${a.pain?.length?`<div class="note bad">Dolore durante: ${a.pain.map(id=>esc(TESTS.find(t=>t.id===id).n)).join(', ')}. Fallo valutare da un professionista (medico, fisioterapista o osteopata) prima di caricare quei movimenti.</div>`:''}</div>`:'';
- const tests=TESTS.map(t=>`<div class="test"><h3>${esc(t.n)}${t.opt?' <span class="hint">(facoltativo)</span>':''}</h3><p>${esc(t.how)}</p>
- ${t.num?`<input inputmode="decimal" id="t-${t.id}" aria-label="${esc(t.n)} in ${t.num}" placeholder="${t.num}">`:`<div class="opts" role="radiogroup" aria-label="${esc(t.n)}">${t.o.map((o,i)=>`<label><input type="radio" name="t-${t.id}" value="${i}">${esc(o)}</label>`).join('')}</div>`}
- <label class="chip" style="margin-top:8px"><input type="checkbox" id="p-${t.id}"><span>Ho sentito dolore</span></label></div>`).join('');
- return `<h1>Valutazione funzionale</h1>
- <div class="note"><b>Screening, non diagnosi.</b> Test ispirati alla valutazione osteopatica e del movimento: respiro, mobilità, stabilità e catene che collegano il corpo. Servono a scegliere gli esercizi, non sostituiscono la visita di un medico, fisioterapista o osteopata.</div>
- ${res}<details class="glass" ${a?'':'open'}><summary>${a?'Ripeti la valutazione':'Fai i test (circa 15 minuti)'}</summary>${tests}
- <div class="row" style="margin-top:12px"><button class="btn pri" id="aSave">Salva e crea il piano</button><span class="hint" id="saved" style="opacity:.55;transition:opacity .3s">Le risposte si salvano da sole</span></div></details>
- <div class="glass card"><div class="valerio"><span class="orb sm"></span><div class="say"><b>Valerio può guardare la tua postura</b><p class="hint">Carica una foto frontale e una laterale in piedi, in abbigliamento aderente.</p><button class="btn sm" id="goPost">Analisi posturale con Valerio</button></div></div></div>`}
-after.valuta=()=>{$('#goPost').onclick=()=>{valTab='tecnica';valEx='postura';location.hash='#valerio'};
- const ad=S.adraft;if(ad){for(const t of TESTS){const v=ad.r?.[t.id];if(v!=null){if(t.num){const el=$('#t-'+t.id);if(el)el.value=v}else{const el=document.querySelector(`input[name="t-${t.id}"][value="${+v}"]`);if(el)el.checked=true}}const pe=$('#p-'+t.id);if(pe)pe.checked=(ad.pain||[]).includes(t.id)}}
- const collect=()=>{const r={},pain=[];for(const t of TESTS){if(t.num){const el=$('#t-'+t.id);const v=el?num(el.value):null;if(v!=null)r[t.id]=v}else{const c=document.querySelector(`input[name="t-${t.id}"]:checked`);if(c)r[t.id]=+c.value}if($('#p-'+t.id)?.checked)pain.push(t.id)}return{r,pain}};
- let tmo;const auto=()=>{clearTimeout(tmo);tmo=setTimeout(()=>{if(!$('#aSave'))return;S.adraft=collect();save();showSaved()},500)};$('#app').oninput=auto;$('#app').onchange=auto;
- $('#aSave')?.addEventListener('click',()=>{clearTimeout(tmo);const {r,pain}=collect();
- if(Object.keys(r).length<5)return toast('Completa almeno 5 test');S.assess.push({date:today(),r,pain});S.adraft=null;const adv=!!S.plan&&blockDone();if(S.plan)rebuild(adv);else{S.plan=buildPlan(S.profile,lastAssess(),0,null);save()}toast(adv?'Nuovo blocco: '+blockName(S.plan):'Piano creato');location.hash='#piano'})};
+ ${a.pain?.length?`<div class="note bad">Dolore durante: ${a.pain.map(id=>esc(TESTS.find(t=>t.id===id).n)).join(', ')}. Fallo valutare da un professionista prima di caricare quei movimenti.</div>`:''}
+ <button class="btn pri big" id="aRedo" style="margin-top:12px">Rifai i test</button></div>
+ <div class="glass card"><div class="valerio"><span class="orb sm"></span><div class="say"><b>Valerio può guardare la tua postura</b><p class="hint">Una foto di fronte e una di lato, in piedi.</p><button class="btn sm" id="goPost">Analisi posturale</button></div></div></div>`}
+ const d=S.adraft||{r:{},pain:[]};aStep=Math.min(Math.max(0,aStep),TESTS.length-1);const T=TESTS[aStep];const v=d.r?.[T.id];const last=aStep===TESTS.length-1;const done=Object.keys(d.r||{}).length;
+ return `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><h1 style="margin:0">Valutazione</h1><button class="btn sm" id="aSkip">${S.plan?'Esci':'Salta'}</button></div>
+ <p class="hint" style="margin:4px 0 0">Test ${aStep+1} di ${TESTS.length} · circa un minuto ciascuno · screening, non diagnosi</p>
+ <div class="dots">${TESTS.map((x,j)=>`<i class="${j===aStep?'c':d.r?.[x.id]!=null?'d':''}"></i>`).join('')}</div>
+ <div class="glass card"><h2 style="margin-bottom:6px">${esc(T.n)}${T.opt?' <span class="hint" style="font-size:15px">(facoltativo)</span>':''}</h2><p>${esc(T.how)}</p>
+ ${T.num?`<label for="t-in">Risultato (${T.num==='s'?'secondi':'ripetizioni'})</label><input inputmode="decimal" id="t-in" value="${v??''}" placeholder="${T.num}" style="font-size:22px;font-weight:700">`:`<div class="opts" role="radiogroup" aria-label="${esc(T.n)}">${T.o.map((o,i)=>`<label><input type="radio" name="t-in" value="${i}" ${v===i?'checked':''}>${esc(o)}</label>`).join('')}</div>`}
+ <label class="chip" style="margin-top:12px"><input type="checkbox" id="t-pain" ${(d.pain||[]).includes(T.id)?'checked':''}><span>Ho sentito dolore</span></label></div>
+ <div class="cta">${aStep>0?'<button class="btn i" id="aPrev" aria-label="Test precedente" style="width:58px;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>':''}<button class="btn pri" id="${last?'aSave':'aNext'}">${last?'Salva e crea il piano':v==null?'Salta questo test':'Avanti'}</button></div>
+ ${!last&&done>=5?`<p class="hint" style="text-align:center;margin-top:10px">Hai già ${done} test: puoi anche <button class="hint" id="aSaveNow" style="background:none;border:0;text-decoration:underline;padding:0">salvare adesso</button>.</p>`:''}`}
+after.valuta=()=>{$('#goPost')?.addEventListener('click',()=>{valTab='tecnica';valEx='postura';location.hash='#valerio'});$('#aRedo')?.addEventListener('click',()=>{aRedo=true;aStep=0;route()});
+ $('#aSkip')?.addEventListener('click',()=>{if(S.plan){aRedo=false;location.hash='#piano'}else skipAssess()});
+ const T=TESTS[aStep];if(!T||!$('#t-pain'))return;
+ const store=()=>{const d=S.adraft||{r:{},pain:[]};d.r=d.r||{};let val=null;if(T.num)val=num($('#t-in').value);else{const c=document.querySelector('input[name="t-in"]:checked');if(c)val=+c.value}if(val==null)delete d.r[T.id];else d.r[T.id]=val;d.pain=(d.pain||[]).filter(x=>x!==T.id);if($('#t-pain').checked)d.pain.push(T.id);S.adraft=d;save();const n=$('#aNext');if(n)n.textContent=val==null?'Salta questo test':'Avanti'};
+ $('#app').oninput=store;$('#app').onchange=store;
+ $('#aNext')?.addEventListener('click',()=>{store();aStep++;route()});$('#aPrev')?.addEventListener('click',()=>{store();aStep--;route()});
+ const fin=()=>{store();const {r,pain}=S.adraft||{r:{},pain:[]};if(Object.keys(r).length<5)return toast('Servono almeno 5 test, oppure salta la valutazione');S.assess.push({date:today(),r,pain});S.adraft=null;aRedo=false;aStep=0;const adv=!!S.plan&&blockDone();if(S.plan)rebuild(adv);else{S.plan=buildPlan(S.profile,lastAssess(),0,null);save()}toast(adv?'Nuovo blocco: '+blockName(S.plan):'Piano creato');location.hash='#piano'};
+ $('#aSave')?.addEventListener('click',fin);$('#aSaveNow')?.addEventListener('click',fin)};
 
 /* ---------- VALERIO ---------- */
 let valTab='coach',valEx=null,chat=[],ctl=null,frames=[];
