@@ -413,7 +413,7 @@ const TEST_INFO={
  bal:{n:'Equilibrio a occhi chiusi',place:'Telefono di fronte a te, a circa 2-3 metri, corpo intero. Mani sui fianchi, alza un piede e chiudi gli occhi: il tempo parte da solo e si ferma quando appoggi. Fai il lato peggiore.',unit:'secondi'},
  plank:{n:'Plank sugli avambracci',place:'Telefono a terra, di lato a te, a circa 2 metri. Devo vedere spalla, anca e caviglia. Il tempo conta solo quando il corpo è dritto.',unit:'secondi'},
  push:{n:'Piegamenti massimi',place:'Telefono a terra, di lato a te, a circa 2 metri. Conto solo i piegamenti completi con il corpo in linea.',unit:'piegamenti'},
- posture:{n:'Postura in piedi',place:'Telefono all’altezza del petto, a circa 2-3 metri, corpo intero. Prima di fronte, poi di lato. Stai fermo e rilassato, braccia lungo i fianchi.',unit:''}
+ posture:{n:'Postura in piedi',place:'Telefono all’altezza del petto, a 2-3 metri, corpo intero. Prima 5 secondi di fronte: misuro il dislivello di spalle e bacino e se la testa è centrata. Poi 5 secondi di lato: misuro quanto testa e spalle sono avanti rispetto alla linea della caviglia. Le linee diventano arancioni o rosse dove sei fuori asse. Stai fermo e rilassato, braccia lungo i fianchi: se ti muovi il tempo si ferma.',unit:'secondi'}
 };
 export const TESTS_CAM=Object.keys(TEST_INFO);
 export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[test];
@@ -421,7 +421,7 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
  <div class="lv-top"><b style="flex:1;font-size:17px">${esc2(I.n)}</b><button id="ltFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="ltX" class="lv-i" aria-label="Chiudi">✕</button></div>
  <div class="lv-stage"><video id="ltV" playsinline muted autoplay></video><canvas id="ltC"></canvas>
  <div class="lv-guide" id="ltG" style="display:block"><b>Come mettere il telefono</b><p>${esc2(I.place)}</p><button class="lv-b lv-pri" id="ltOk" style="width:100%">Ho capito</button></div>
- <div class="lv-count"><b id="ltN">–</b><span>${esc2(I.unit)}</span></div><div class="lv-cue" id="ltCue"></div><div class="lv-msg" id="ltMsg"></div></div>
+ <div class="lv-count"><b id="ltN">–</b><span>${esc2(I.unit)}</span></div><div class="lv-m" id="ltM" style="display:none"></div><div class="lv-cue" id="ltCue"></div><div class="lv-msg" id="ltMsg"></div></div>
  <div class="lv-bot"><button id="ltRe" class="lv-b">Ricomincia</button><button id="ltUse" class="lv-b lv-pri" disabled>Usa il risultato</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#ltV'),c=$('#ltC'),ctx=c.getContext('2d');let facing=test==='bal'||test==='posture'?'user':'environment',stream=null,raf=0,stopped=false;
@@ -430,7 +430,7 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
  $('#ltX').onclick=close;$('#ltOk').onclick=()=>{$('#ltG').style.display='none';say('Pronto. Ti guardo.','go',0)};
  $('#ltFlip').onclick=async()=>{facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
- let st,res=null;const reset=()=>{st={t0:0,reps:0,phase:'up',best:null,cur:null,hold:0,on:false,off:0,tries:[],fmax:null,okRun:0,post:{phase:'front',fr:[],sd:[]}};res=null;$('#ltUse').disabled=true;$('#ltN').textContent='–';cue('')};reset();
+ let st,res=null;const reset=()=>{st={t0:0,reps:0,phase:'up',best:null,cur:null,hold:0,on:false,off:0,tries:[],fmax:null,okRun:0,post:{phase:'front',fr:[],sd:[]}};res=null;$('#ltUse').disabled=true;$('#ltN').textContent='–';cue('');$('#ltM').style.display='none'};reset();
  $('#ltRe').onclick=reset;
  $('#ltUse').onclick=()=>{if(!res)return;close();onResult?.(res)};
  const setRes=r=>{res=r;$('#ltUse').disabled=false};
@@ -466,22 +466,40 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
    if(!horiz){cue('Mettiti in posizione di piegamento');return}
    if(st.phase==='up'&&el<100){st.phase='down';st.cur={line}}if(st.phase==='down')st.cur.line=Math.min(st.cur.line,line);
    if(st.phase==='down'&&el>150){st.phase='up';if(st.cur.line>=150){st.reps++;say(String(st.reps),'rep',0);cue('')}else cue('Questo non lo conto: corpo in linea');$('#ltN').textContent=st.reps;if(st.reps)setRes({value:st.reps,text:`${st.reps} piegamenti completi`})}}
-  else if(test==='posture'){const q=st.post;
+  else if(test==='posture'){const q=st.post;if(q.phase==='done')return;const NEED=5000;
+   const lv=(x,a,b)=>x<=a?'#5fd3c4':x<=b?'#ffb03d':'#ff5a5a';const seg=(a,b,col,w=9)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()};
+   const dash=(a,b)=>{ctx.save();ctx.setLineDash([12,10]);ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore()};
+   const avgW=(L,k,n=20)=>{const T=L.slice(-n);return T.reduce((s,x)=>s+x[k],0)/(T.length||1)};
+   const panel=rows=>{$('#ltM').innerHTML=rows.map(([l,val,col])=>`<span>${l} <b style="color:${col}">${val}</b></span>`).join('');$('#ltM').style.display='flex'};
+   const still=pt=>{const m=q.last?Math.hypot(pt.x-q.last.x,pt.y-q.last.y)/H:0;q.last=pt;q.mv=(q.mv||0)*.8+m*.2;return q.mv<.004};
+   const side=x=>x>0?'sx':'dx';
    if(q.phase==='front'){if(!ok([0,11,12,23,24]))return cue('Di fronte: devo vedere testa, spalle e anche');
     const facingFront=Math.abs(P(11).x-P(12).x)>.5*Math.abs(P(23).y-P(11).y);if(!facingFront)return cue('Girati verso il telefono');
-    q.fr.push({sh:Math.atan2(P(11).y-P(12).y,Math.abs(P(11).x-P(12).x))*180/Math.PI,hp:Math.atan2(P(23).y-P(24).y,Math.abs(P(23).x-P(24).x))*180/Math.PI,hd:(P(0).x-(P(11).x+P(12).x)/2)/(Math.abs(P(11).x-P(12).x)||1)});
-    $('#ltN').textContent=Math.min(100,Math.round(q.fr.length/60*100))+'%';cue('Fermo così');if(q.fr.length>=60){q.phase='side';say('Bene. Ora girati di lato.','side',0);cue('Ora girati di lato')}}
+    const f={sh:Math.atan2(P(11).y-P(12).y,Math.abs(P(11).x-P(12).x))*180/Math.PI,hp:Math.atan2(P(23).y-P(24).y,Math.abs(P(23).x-P(24).x))*180/Math.PI,hd:(P(0).x-(P(11).x+P(12).x)/2)/(Math.abs(P(11).x-P(12).x)||1)};
+    q.win=(q.win||[]).concat(f).slice(-20);const sh=avgW(q.win,'sh'),hp=avgW(q.win,'hp'),hd=avgW(q.win,'hd');
+    const cS=lv(Math.abs(sh),2.5,4),cH=lv(Math.abs(hp),2.5,4),cD=lv(Math.abs(hd),.12,.2);
+    const ms={x:(P(11).x+P(12).x)/2,y:(P(11).y+P(12).y)/2},mh={x:(P(23).x+P(24).x)/2,y:(P(23).y+P(24).y)/2};
+    dash({x:P(11).x,y:ms.y},{x:P(12).x,y:ms.y});dash({x:P(23).x,y:mh.y},{x:P(24).x,y:mh.y});seg(P(11),P(12),cS);seg(P(23),P(24),cH);seg(P(0),ms,cD,6);
+    panel([['Spalle',Math.abs(sh).toFixed(1)+'°'+(Math.abs(sh)>1?' ('+side(sh)+' più bassa)':''),cS],['Bacino',Math.abs(hp).toFixed(1)+'°'+(Math.abs(hp)>1?' ('+side(hp)+' più basso)':''),cH],['Testa',Math.abs(hd)<=.12?'centrata':'spostata',cD]]);
+    if(!still(ms)){cue('Stai fermo, braccia lungo i fianchi');return}
+    q.fr.push(f);q.ft=(q.ft||0)+dt;$('#ltN').textContent=Math.min(5,Math.floor(q.ft/1000))+'/5';cue('Fermo così: misuro di fronte');
+    if(q.ft>=NEED){q.phase='side';q.win=[];q.last=null;say('Bene. Ora girati di lato, con il fianco verso il telefono.','side',0);cue('Ora girati di lato')}}
    else if(q.phase==='side'){if(!ok([S.ear,S.s,S.h,S.a]))return cue('Di lato: devo vedere orecchio, spalla, anca e caviglia');
     const sw=Math.abs(P(11).x-P(12).x),tor=Math.abs(P(S.h).y-P(S.s).y);if(sw>.45*tor)return cue('Girati ancora: di lato al telefono');
-    const dir=Math.sign(P(0).x-P(S.ear).x)||1;const bodyH=P(S.a).y-P(S.ear).y||1;q.sd.push({head:(P(S.ear).x-P(S.s).x)*dir/bodyH*100,sho:(P(S.s).x-P(S.h).x)*dir/bodyH*100});
-    $('#ltN').textContent=Math.min(100,Math.round(q.sd.length/60*100))+'%';cue('Fermo così');
-    if(q.sd.length>=60){q.phase='done';const avg=(L,k)=>L.reduce((s,x)=>s+x[k],0)/L.length;const sh=avg(q.fr,'sh'),hp=avg(q.fr,'hp'),hd=avg(q.fr,'hd'),hf=avg(q.sd,'head'),so=avg(q.sd,'sho');
+    const dir=Math.sign(P(0).x-P(S.ear).x)||1;const bodyH=P(S.a).y-P(S.ear).y||1;const f={head:(P(S.ear).x-P(S.s).x)*dir/bodyH*100,sho:(P(S.s).x-P(S.h).x)*dir/bodyH*100};
+    q.win=(q.win||[]).concat(f).slice(-20);const hf=avgW(q.win,'head'),so=avgW(q.win,'sho');const cF=lv(Math.max(0,hf),4,7),cO=lv(Math.abs(so),4,7);
+    dash(P(S.a),{x:P(S.a).x,y:P(S.ear).y-.05*bodyH});seg(P(S.ear),P(S.s),cF);seg(P(S.s),P(S.h),cO);seg(P(S.h),P(S.a),'#5fd3c4',6);
+    panel([['Testa avanti',Math.max(0,hf).toFixed(0)+'%',cF],['Spalle avanti',(so>0?'+':'')+so.toFixed(0)+'%',cO]]);
+    if(!still(P(S.s))){cue('Stai fermo, guarda davanti a te');return}
+    q.sd.push(f);q.st=(q.st||0)+dt;$('#ltN').textContent=Math.min(5,Math.floor(q.st/1000))+'/5';cue('Fermo così: misuro di lato');
+    if(q.st>=NEED){q.phase='done';const avg=(L,k)=>L.reduce((s,x)=>s+x[k],0)/L.length;const sh=avg(q.fr,'sh'),hp=avg(q.fr,'hp'),hd=avg(q.fr,'hd'),hf=avg(q.sd,'head'),so=avg(q.sd,'sho');
      const good=[],bad=[];const side=x=>x>0?'sinistra':'destra';
      if(Math.abs(sh)>2.5)bad.push(`Spalla ${side(sh)} più bassa di circa ${Math.abs(sh).toFixed(1)}°`);else good.push('Spalle allo stesso livello');
      if(Math.abs(hp)>2.5)bad.push(`Bacino più basso a ${side(hp)} di circa ${Math.abs(hp).toFixed(1)}°`);else good.push('Bacino in bolla');
      if(Math.abs(hd)>.12)bad.push(`Testa spostata verso ${hd>0?'un lato':'l’altro lato'}`);
      if(hf>4)bad.push(`Testa in avanti: orecchio circa ${hf.toFixed(0)}% dell’altezza davanti alla spalla`);else good.push('Testa sopra le spalle');
      if(so>4)bad.push('Spalle in avanti rispetto alle anche');else if(so<-4)bad.push('Busto spostato indietro rispetto alle anche');
+     panel([['Spalle',Math.abs(sh).toFixed(1)+'°',lv(Math.abs(sh),2.5,4)],['Bacino',Math.abs(hp).toFixed(1)+'°',lv(Math.abs(hp),2.5,4)],['Testa avanti',Math.max(0,hf).toFixed(0)+'%',lv(Math.max(0,hf),4,7)],['Spalle avanti',so.toFixed(0)+'%',lv(Math.abs(so),4,7)]]);
      setRes({text:bad.length?bad.join('; '):'Postura allineata nelle misure fatte',good,bad,vals:{spalle:+sh.toFixed(1),bacino:+hp.toFixed(1),testa:+hf.toFixed(1),lato:+hd.toFixed(2),avanti:+so.toFixed(1)}});say('Ho finito. Guarda il risultato.','end',0);cue(bad.length?bad[0]:'Postura allineata');$('#ltN').textContent='✓'}}}
  };
  raf=requestAnimationFrame(loop)}
