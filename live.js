@@ -35,6 +35,9 @@ export const MODES={
 export const MODE_OF={cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
 let landmarker=null;
+const WIDE={width:{ideal:1920},height:{ideal:1440},resizeMode:'none'};
+const isFrontCam=d=>/front|user|anterior|frontal|selfie|facetime/i.test(d.label||'');
+async function lensInfo(stream,facing){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};const fm=tr.getSettings().facingMode||facing;const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.label);return{zoomMin:cap.zoom&&cap.zoom.min<1?cap.zoom.min:null,cams:fm==='user'?all.filter(isFrontCam):all.filter(d=>!isFrontCam(d))}}catch(e){return{zoomMin:null,cams:[]}}}
 async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Carico il modello di Valerio (circa 20 MB, solo la prima volta)…');
  const base=new URL('vendor',location.href).href;const fs=await FilesetResolver.forVisionTasks(base);
  const opts=d=>({baseOptions:{modelAssetPath:base+'/pose_landmarker_lite.task',delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
@@ -222,7 +225,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
   const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.label);
   cams=fm==='user'?all.filter(isFront):all.filter(d=>!isFront(d));
   const b=$('#lvWide');b.hidden=!(zoomMin||cams.length>1);b.textContent=zoomMin?'0,5×':'Lente';b.setAttribute('aria-pressed','false')}catch(e){}}
- async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,width:{ideal:720},height:{ideal:1280}},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
+ async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,...WIDE},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
  async function checkDark(simple){if(stopped)return;let dark=!v.videoWidth;if(!dark){try{const k=document.createElement('canvas');k.width=32;k.height=32;const x=k.getContext('2d');x.drawImage(v,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];dark=s/(d.length/4*3)<6}catch(e){}}
   if(!dark)return;if(!simple){try{await cam(true);return}catch(e){}}msg('L’immagine della fotocamera è nera. Tocca Gira per usare l’altra fotocamera, oppure chiudi le altre app che la stanno usando e riapri Valerio.');say('Non vedo niente: la fotocamera è nera','dark',0)}
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
@@ -413,12 +416,12 @@ const TEST_INFO={
  bal:{n:'Equilibrio a occhi chiusi',place:'Telefono di fronte a te, a circa 2-3 metri, corpo intero. Mani sui fianchi, alza un piede e chiudi gli occhi: il tempo parte da solo e si ferma quando appoggi. Fai il lato peggiore.',unit:'secondi'},
  plank:{n:'Plank sugli avambracci',place:'Telefono a terra, di lato a te, a circa 2 metri. Devo vedere spalla, anca e caviglia. Il tempo conta solo quando il corpo è dritto.',unit:'secondi'},
  push:{n:'Piegamenti massimi',place:'Telefono a terra, di lato a te, a circa 2 metri. Conto solo i piegamenti completi con il corpo in linea.',unit:'piegamenti'},
- posture:{n:'Postura in piedi',place:'Telefono all’altezza del petto, a 2-3 metri, corpo intero. Prima 5 secondi di fronte: misuro il dislivello di spalle e bacino e se la testa è centrata. Poi 5 secondi di lato: misuro quanto testa e spalle sono avanti rispetto alla linea della caviglia. Le linee diventano arancioni o rosse dove sei fuori asse. Stai fermo e rilassato, braccia lungo i fianchi: se ti muovi il tempo si ferma.',unit:'secondi'}
+ posture:{n:'Postura in piedi',place:'Telefono in verticale all’altezza del bacino (per esempio su una sedia), a 2-3 metri: devi entrare dalla testa ai piedi. Se non entri tutto tocca 0,5× in alto, se c’è. Prima 5 secondi di fronte: misuro il dislivello di spalle e bacino e se la testa è centrata. Poi 5 secondi di lato: misuro quanto testa e spalle sono avanti rispetto alla linea della caviglia. Le linee diventano arancioni o rosse dove sei fuori asse. Stai fermo e rilassato, braccia lungo i fianchi: se ti muovi il tempo si ferma.',unit:'secondi'}
 };
 export const TESTS_CAM=Object.keys(TEST_INFO);
 export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[test];
  const root=document.createElement('div');root.id='live';root.innerHTML=`
- <div class="lv-top"><b style="flex:1;font-size:17px">${esc2(I.n)}</b><button id="ltFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="ltX" class="lv-i" aria-label="Chiudi">✕</button></div>
+ <div class="lv-top"><b style="flex:1;font-size:17px">${esc2(I.n)}</b><button id="ltWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="ltFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="ltX" class="lv-i" aria-label="Chiudi">✕</button></div>
  <div class="lv-stage"><video id="ltV" playsinline muted autoplay></video><canvas id="ltC"></canvas>
  <div class="lv-guide" id="ltG" style="display:block"><b>Come mettere il telefono</b><p>${esc2(I.place)}</p><button class="lv-b lv-pri" id="ltOk" style="width:100%">Ho capito</button></div>
  <div class="lv-count"><b id="ltN">–</b><span>${esc2(I.unit)}</span></div><div class="lv-m" id="ltM" style="display:none"></div><div class="lv-cue" id="ltCue"></div><div class="lv-msg" id="ltMsg"></div></div>
@@ -426,10 +429,16 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#ltV'),c=$('#ltC'),ctx=c.getContext('2d');let facing=test==='bal'||test==='posture'?'user':'environment',stream=null,raf=0,stopped=false;
  const msg=t=>{$('#ltMsg').textContent=t||'';$('#ltMsg').style.display=t?'block':'none'};const cue=t=>{$('#ltCue').textContent=t||''};
- async function cam(){stream?.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:720},height:{ideal:1280}},audio:false});v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none'}
+ let devId=null,L2={zoomMin:null,cams:[]},zoomOn=false;
+ async function cam(){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};try{stream=await navigator.mediaDevices.getUserMedia({video:{...base,...WIDE},audio:false})}catch(e){stream=await navigator.mediaDevices.getUserMedia({video:base,audio:false})}v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';
+  L2=await lensInfo(stream,facing);zoomOn=false;if(L2.zoomMin){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:L2.zoomMin}]});zoomOn=true}catch(e){}}
+  const b=$('#ltWide');b.hidden=!(L2.zoomMin||L2.cams.length>1);b.textContent=L2.zoomMin?(zoomOn?'1×':'0,5×'):'Lente'}
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
  $('#ltX').onclick=close;$('#ltOk').onclick=()=>{$('#ltG').style.display='none';say('Pronto. Ti guardo.','go',0)};
- $('#ltFlip').onclick=async()=>{facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
+ $('#ltWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const b=$('#ltWide');
+  if(L2.zoomMin&&tr){zoomOn=!zoomOn;try{await tr.applyConstraints({advanced:[{zoom:zoomOn?L2.zoomMin:1}]});b.textContent=zoomOn?'1×':'0,5×';msg(zoomOn?'Grandangolo attivo':'Zoom normale');setTimeout(()=>msg(''),1500)}catch(e){zoomOn=!zoomOn}return}
+  if(L2.cams.length>1){const cur=devId||tr?.getSettings().deviceId;const i=L2.cams.findIndex(d=>d.deviceId===cur);devId=L2.cams[(i+1)%L2.cams.length].deviceId;try{await cam();msg('Obiettivo '+(L2.cams.findIndex(d=>d.deviceId===devId)+1)+' di '+L2.cams.length+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),2500)}catch(e){devId=null;msg('Questo obiettivo non si apre')}}};
+ $('#ltFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  let st,res=null;const reset=()=>{st={t0:0,reps:0,phase:'up',best:null,cur:null,hold:0,on:false,off:0,tries:[],fmax:null,okRun:0,post:{phase:'front',fr:[],sd:[]}};res=null;$('#ltUse').disabled=true;$('#ltN').textContent='–';cue('');$('#ltM').style.display='none'};reset();
  $('#ltRe').onclick=reset;
  $('#ltUse').onclick=()=>{if(!res)return;close();onResult?.(res)};
@@ -484,9 +493,9 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
     if(!still(ms)){cue('Stai fermo, braccia lungo i fianchi');return}
     q.fr.push(f);q.ft=(q.ft||0)+dt;$('#ltN').textContent=Math.min(5,Math.floor(q.ft/1000))+'/5';cue('Fermo così: misuro di fronte');
     if(q.ft>=NEED){q.phase='side';q.win=[];q.last=null;say('Bene. Ora girati di lato, con il fianco verso il telefono.','side',0);cue('Ora girati di lato')}}
-   else if(q.phase==='side'){if(!ok([S.ear,S.s,S.h,S.a]))return cue('Di lato: devo vedere orecchio, spalla, anca e caviglia');
+   else if(q.phase==='side'){if(!ok([S.ear,S.s,S.h]))return cue('Di lato: devo vedere orecchio, spalla e anca');if(!ok([S.a])&&!ok([S.k]))return cue('Allontanati: devo vedere almeno le ginocchia');let kn=false;if(!ok([S.a])){S.a=S.k;kn=true}
     const sw=Math.abs(P(11).x-P(12).x),tor=Math.abs(P(S.h).y-P(S.s).y);if(sw>.45*tor)return cue('Girati ancora: di lato al telefono');
-    const dir=Math.sign(P(0).x-P(S.ear).x)||1;const bodyH=P(S.a).y-P(S.ear).y||1;const f={head:(P(S.ear).x-P(S.s).x)*dir/bodyH*100,sho:(P(S.s).x-P(S.h).x)*dir/bodyH*100};
+    const dir=Math.sign(P(0).x-P(S.ear).x)||1;const bodyH=(P(S.a).y-P(S.ear).y)/(kn?.72:1)||1;const f={head:(P(S.ear).x-P(S.s).x)*dir/bodyH*100,sho:(P(S.s).x-P(S.h).x)*dir/bodyH*100};
     q.win=(q.win||[]).concat(f).slice(-20);const hf=avgW(q.win,'head'),so=avgW(q.win,'sho');const cF=lv(Math.max(0,hf),4,7),cO=lv(Math.abs(so),4,7);
     dash(P(S.a),{x:P(S.a).x,y:P(S.ear).y-.05*bodyH});seg(P(S.ear),P(S.s),cF);seg(P(S.s),P(S.h),cO);seg(P(S.h),P(S.a),'#5fd3c4',6);
     panel([['Testa avanti',Math.max(0,hf).toFixed(0)+'%',cF],['Spalle avanti',(so>0?'+':'')+so.toFixed(0)+'%',cO]]);
