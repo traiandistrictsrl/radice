@@ -176,6 +176,7 @@ summary{font-weight:700;cursor:pointer;min-height:28px}
 .va-card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:14px 16px;margin-bottom:12px}.va-card h3{margin:0 0 6px}.va-card ul{margin:6px 0;padding-left:20px}.va-card li{margin:6px 0}
 .va-head{display:flex;gap:16px;align-items:center}.va-score{width:84px;height:84px;flex:none;border-radius:50%;display:grid;place-items:center;align-content:center;background:conic-gradient(#5fd3c4 var(--p,80%),rgba(255,255,255,.12) 0);position:relative}.va-score::before{content:'';position:absolute;inset:7px;border-radius:50%;background:#1d1815}.va-score b,.va-score small{position:relative}.va-score b{font-size:30px;line-height:1}.va-score small{opacity:.7}
 .va-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.va-t th,.va-t td{padding:8px 4px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}.va-t th{font-size:12px;opacity:.65;font-weight:600}.va-t tr[data-rep]{cursor:pointer}.va-t .g{color:#5fd3c4}.va-t .y{color:#ffb347}.va-t .r{color:#ff5f7e}
+.lv-lvl{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;padding:6px 14px;border-radius:999px;font-size:14px;font-weight:700;background:rgba(0,0,0,.55);white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}.lv-lvl:empty{display:none}.lv-lvl.ok{color:#5fd3c4}.lv-lvl.bad{color:#ff5a5a;background:rgba(40,0,0,.7)}.lv-lvl.warn{color:#ffb03d}
 .lv-rep{position:absolute;inset:0;z-index:5;background:#1d1815;display:flex;flex-direction:column}.lv-rep-h{display:flex;justify-content:space-between;align-items:center;padding:max(10px,env(safe-area-inset-top)) 14px 8px;font-size:18px}.lv-rep .va-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 .lv-kg{display:flex;align-items:center;gap:8px;margin:0;padding:10px 16px;font-weight:600;border-top:1px solid rgba(255,255,255,.12)}.lv-kg input{width:90px;font-size:18px}.lv-kg small{opacity:.6;font-weight:500}
 .sd-t{width:100%;border-collapse:collapse;font-size:15px}.sd-t td{padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.08)}.sd-t td:last-child{text-align:right;font-weight:700}
@@ -240,7 +241,7 @@ body.focus header.top,body.focus nav.tabs{display:none}body.focus main{padding-b
 <div class="timer" id="timer"><span id="tmTxt">1:30</span><button id="tmSub" type="button">−15s</button><button id="tmAdd" type="button">+30s</button><button id="tmStop" type="button">Stop</button></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script>const APPV='32',APPN='1.'+APPV;
+<script>const APPV='33',APPN='1.'+APPV;
 {
 /* ================= ESERCIZI DI FORZA ================= */
 const EQN={palestra:'Palestra',manubri:'Manubri',kettlebell:'Kettlebell',elastici:'Elastici',sbarra:'Sbarra per trazioni',corpo:'Corpo libero'};
