@@ -202,7 +202,7 @@ function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st
  ctx.fillStyle='#fff';for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,lw*1.3,0,7);ctx.fill()}}
 
 // Interfaccia
-export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
+export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
  const root=document.createElement('div');root.id='live';root.innerHTML=`
  <div class="lv-top lv-top2"><button id="lvEx" class="lv-ex" aria-haspopup="dialog"><span id="lvExN">Esercizio</span><span aria-hidden="true">▾</span></button>
  <button id="lvVoice" class="lv-i" aria-pressed="true" aria-label="Voce di Valerio">🔊</button><button id="lvFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="lvWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="lvClose" class="lv-i" aria-label="Chiudi">✕</button></div>
@@ -235,11 +235,11 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null}={}){let 
  $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  $('#lvReset').onclick=()=>{an=makeAnalyzer(AM())};
  let paused=false;
- const showRep=()=>{const s=an.st;const ex=LIST.find(x=>x.id===curId);const R=buildReport(s,mode,ex?.n);paused=true;
-  const o=document.createElement('div');o.className='lv-rep';o.innerHTML=`<div class="lv-rep-h"><b>Rapporto della serie</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body">${reportHtml(R)}</div><div class="lv-rep-b"><button class="lv-b" id="lrNew">Nuova serie</button><button class="lv-b lv-pri" id="lrSave">Salva nello storico</button></div>`;root.appendChild(o);
+ const showRep=()=>{const s=an.st;const ex=LIST.find(x=>x.id===curId);const R=buildReport(s,mode,ex?.n);paused=true;const K=(s.reps&&kgFor?.(curId))||{};
+  const o=document.createElement('div');o.className='lv-rep';o.innerHTML=`<div class="lv-rep-h"><b>Rapporto della serie</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body">${reportHtml(R)}</div>${K.ask?`<label class="lv-kg">Peso usato <input id="lrKg" type="number" inputmode="decimal" step="0.5" min="0" value="${K.kg??''}" placeholder="kg"> kg <small>per lo storico</small></label>`:K.kg!=null&&K.kg!==''?`<p class="lv-kg">Peso dalla tabella: <b>${esc2(K.kg)} kg</b></p>`:''}<div class="lv-rep-b"><button class="lv-b" id="lrNew">Nuova serie</button><button class="lv-b lv-pri" id="lrSave">Salva nello storico</button></div>`;root.appendChild(o);
   say(R.bad.length?'Serie finita. '+R.tip:'Serie finita. Ottimo lavoro, nessun errore.','end',0);
   const rec={mode,exId:curId,name:R.name,reps:s.reps,secs:R.secs,depths:s.depths.map(Math.round),issues:{...s.issues},seen,report:{score:R.score,loss:R.loss??null,lossSrc:R.lossSrc||null,rir:R.rir||null,lbl:R.lbl,depthAvg:R.depthAvg??null,durAvg:R.durAvg??null,hold:R.hold,tot:R.tot,log:R.log.map(r=>({n:r.n,depth:r.depth,con:r.con,dur:r.dur,score:r.score,iss:Object.keys(r.iss).map(k=>shortT(R,k))})),good:R.good,bad:R.bad.map(x=>({t:x.t,lvl:x.lvl,n:x.n,reps:x.reps,where:x.where})),romVar:!!R.romVar,depthSd:R.depthSd??null,tip:R.tip}};
-  let saved=false;const doSave=()=>{if(!saved){saved=true;onSave?.(rec)}};
+  let saved=false;const doSave=()=>{if(!saved){saved=true;const v=o.querySelector('#lrKg')?.value;rec.kg=K.ask?(v!==''&&v!=null&&!isNaN(+v)?+v:null):(K.kg!=null&&K.kg!==''?+K.kg:null);onSave?.(rec)}};
   o.querySelector('#lrSave').onclick=()=>{doSave();say('Serie salvata.','end',0);close()};
   o.querySelector('#lrNew').onclick=()=>{doSave();o.remove();an=makeAnalyzer(AM());seen=0;paused=false;say('Salvata. Pronto per la prossima serie.','end',0)};
   o.querySelector('#lrX').onclick=()=>{o.remove();paused=false}};
