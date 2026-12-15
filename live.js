@@ -35,6 +35,14 @@ export const MODES={
 export const MODE_OF={cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
 let landmarker=null;
+const TILT={roll:null,pitch:null,t:0,on:false};
+function tiltStart(){if(TILT.on)return;TILT.on=true;addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g||g.x==null||g.y==null)return;const n=Math.hypot(g.x,g.y,g.z||0)||1;
+ const r=Math.atan2(Math.abs(g.x),Math.abs(g.y))*180/Math.PI,pt=Math.asin(Math.max(-1,Math.min(1,(g.z||0)/n)))*180/Math.PI;const k=TILT.roll==null?1:.15;TILT.roll=TILT.roll==null?r:TILT.roll+(r-TILT.roll)*k;TILT.pitch=TILT.pitch==null?pt:TILT.pitch+(pt-TILT.pitch)*k;TILT.t=Date.now()})}
+async function tiltPerm(){try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')await DeviceMotionEvent.requestPermission()}catch(e){}tiltStart()}
+const tiltNow=()=>TILT.roll==null||Date.now()-TILT.t>1500?null:{roll:TILT.roll,pitch:TILT.pitch};
+function tiltBadge(el,maxR,maxP){const T=tiltNow();if(!el)return true;if(!T){el.textContent='Livella non disponibile: appoggia il telefono dritto';el.className='lv-lvl warn';return null}
+ const okR=T.roll<=maxR,okP=Math.abs(T.pitch)<=maxP;el.className='lv-lvl '+(okR&&okP?'ok':'bad');el.textContent=okR&&okP?`Telefono dritto ✓ (${T.roll.toFixed(1)}°)`:!okR?`Telefono storto di ${T.roll.toFixed(1)}°: raddrizzalo`:`Telefono ${T.pitch>0?'rivolto in alto':'rivolto in basso'} di ${Math.abs(T.pitch).toFixed(0)}°: mettilo verticale`;return okR&&okP}
+export const __tilt=TILT;
 const WIDE={width:{ideal:1920},height:{ideal:1440},resizeMode:'none'};
 const isFrontCam=d=>/front|user|anterior|frontal|selfie|facetime/i.test(d.label||'');
 async function lensInfo(stream,facing){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};const fm=tr.getSettings().facingMode||facing;const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.label);return{zoomMin:cap.zoom&&cap.zoom.min<1?cap.zoom.min:null,cams:fm==='user'?all.filter(isFrontCam):all.filter(d=>!isFrontCam(d))}}catch(e){return{zoomMin:null,cams:[]}}}
@@ -212,12 +220,12 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  <div class="lv-pick" id="lvPick" hidden><div class="lv-pick-h"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><button id="lvPickX" class="lv-i" aria-label="Chiudi la ricerca">✕</button></div><div id="lvPL" class="lv-pl"></div><p class="va-small" style="text-align:center">Valerio dal vivo · versione 1.${new URL(import.meta.url).searchParams.get('v')||''}</p></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
  <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
- <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-msg" id="lvMsg"></div></div>
+ <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-lvl" id="lvLvl"></div><div class="lv-msg" id="lvMsg"></div></div>
  <div class="lv-bot"><button id="lvReset" class="lv-b">Azzera</button><button id="lvSave" class="lv-b lv-pri">Fine serie</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=makeAnalyzer(AM()),tPrev=0,stopped=false,seen=0;
  const msg=t=>{$('#lvMsg').textContent=t||'';$('#lvMsg').style.display=t?'block':'none'};
- const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone 0,5× in alto: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>guide(false)};
+ const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone 0,5× in alto: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>{tiltPerm();guide(false)}};
  const setMode=m=>{mode=m;an=makeAnalyzer(AM());$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
  let devId=null,cams=[],zoomMin=null,zoomOn=false;const isFront=d=>/front|user|anterior|frontal|selfie|facetime/i.test(d.label||'');
  async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};const fm=tr.getSettings().facingMode||facing;
@@ -257,7 +265,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  setMode(mode);
  try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
-  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(paused||v.readyState<2)return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
+  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(paused||v.readyState<2)return;if(((loop.n=(loop.n||0)+1)%8)===0)tiltBadge($('#lvLvl'),3,15);const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   let res;try{res=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);
   const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';an.st.phase='up';an.st.okRun=0;return}seen++;if(seen===1)msg('');
   const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);const S=an.side(p),N=NEED[mode];
@@ -424,8 +432,8 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
  <div class="lv-top"><b style="flex:1;font-size:17px">${esc2(I.n)}</b><button id="ltWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="ltFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="ltX" class="lv-i" aria-label="Chiudi">✕</button></div>
  <div class="lv-stage"><video id="ltV" playsinline muted autoplay></video><canvas id="ltC"></canvas>
  <div class="lv-guide" id="ltG" style="display:block"><b>Come mettere il telefono</b><p>${esc2(I.place)}</p><button class="lv-b lv-pri" id="ltOk" style="width:100%">Ho capito</button></div>
- <div class="lv-count"><b id="ltN">–</b><span>${esc2(I.unit)}</span></div><div class="lv-m" id="ltM" style="display:none"></div><div class="lv-cue" id="ltCue"></div><div class="lv-msg" id="ltMsg"></div></div>
- <div class="lv-bot"><button id="ltRe" class="lv-b">Ricomincia</button><button id="ltUse" class="lv-b lv-pri" disabled>Usa il risultato</button></div>`;
+ <div class="lv-count"><b id="ltN">–</b><span>${esc2(I.unit)}</span></div><div class="lv-m" id="ltM" style="display:none"></div><div class="lv-lvl" id="ltLvl"></div><div class="lv-cue" id="ltCue"></div><div class="lv-msg" id="ltMsg"></div></div>
+ <div class="lv-bot"><button id="ltRe" class="lv-b">Ricomincia</button><button id="ltUse" class="lv-b lv-pri" disabled>Guarda il risultato</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#ltV'),c=$('#ltC'),ctx=c.getContext('2d');let facing=test==='bal'||test==='posture'?'user':'environment',stream=null,raf=0,stopped=false;
  const msg=t=>{$('#ltMsg').textContent=t||'';$('#ltMsg').style.display=t?'block':'none'};const cue=t=>{$('#ltCue').textContent=t||''};
@@ -434,15 +442,23 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
   L2=await lensInfo(stream,facing);zoomOn=false;if(L2.zoomMin){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:L2.zoomMin}]});zoomOn=true}catch(e){}}
   const b=$('#ltWide');b.hidden=!(L2.zoomMin||L2.cams.length>1);b.textContent=L2.zoomMin?(zoomOn?'1×':'0,5×'):'Lente'}
  function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
- $('#ltX').onclick=close;$('#ltOk').onclick=()=>{$('#ltG').style.display='none';say('Pronto. Ti guardo.','go',0)};
+ $('#ltX').onclick=close;$('#ltOk').onclick=()=>{tiltPerm();$('#ltG').style.display='none';say('Pronto. Ti guardo.','go',0)};
  $('#ltWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const b=$('#ltWide');
   if(L2.zoomMin&&tr){zoomOn=!zoomOn;try{await tr.applyConstraints({advanced:[{zoom:zoomOn?L2.zoomMin:1}]});b.textContent=zoomOn?'1×':'0,5×';msg(zoomOn?'Grandangolo attivo':'Zoom normale');setTimeout(()=>msg(''),1500)}catch(e){zoomOn=!zoomOn}return}
   if(L2.cams.length>1){const cur=devId||tr?.getSettings().deviceId;const i=L2.cams.findIndex(d=>d.deviceId===cur);devId=L2.cams[(i+1)%L2.cams.length].deviceId;try{await cam();msg('Obiettivo '+(L2.cams.findIndex(d=>d.deviceId===devId)+1)+' di '+L2.cams.length+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),2500)}catch(e){devId=null;msg('Questo obiettivo non si apre')}}};
  $('#ltFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  let st,res=null;const reset=()=>{st={t0:0,reps:0,phase:'up',best:null,cur:null,hold:0,on:false,off:0,tries:[],fmax:null,okRun:0,post:{phase:'front',fr:[],sd:[]}};res=null;$('#ltUse').disabled=true;$('#ltN').textContent='–';cue('');$('#ltM').style.display='none'};reset();
  $('#ltRe').onclick=reset;
- $('#ltUse').onclick=()=>{if(!res)return;close();onResult?.(res)};
- const setRes=r=>{res=r;$('#ltUse').disabled=false};
+ $('#ltUse').onclick=()=>{if(!res)return;const o=document.createElement('div');o.className='lv-rep';const V=res.vals;const C=(x,a,b)=>x<=a?'#5fd3c4':x<=b?'#ffb03d':'#ff5a5a';
+  const rows=V?[['Dislivello spalle',Math.abs(V.spalle).toFixed(1)+'°',C(Math.abs(V.spalle),2.5,4)],['Dislivello bacino',Math.abs(V.bacino).toFixed(1)+'°',C(Math.abs(V.bacino),2.5,4)],['Testa in avanti',Math.max(0,V.testa).toFixed(0)+'%',C(Math.max(0,V.testa),4,7)],['Spalle avanti',(V.avanti??0).toFixed(0)+'%',C(Math.abs(V.avanti??0),4,7)]]:[];
+  o.innerHTML=`<div class="lv-rep-h"><b>${esc2(I.n)}: risultato</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body" style="padding:6px 16px;overflow:auto;flex:1">
+  ${res.value!=null&&!V?`<p style="font-size:44px;font-weight:800;margin:8px 0">${esc2(res.value)}<small style="font-size:16px;opacity:.7"> ${esc2(I.unit)}</small></p>`:''}<p style="font-size:18px">${esc2(res.text)}</p>
+  ${rows.length?`<table style="width:100%;border-collapse:collapse;font-size:17px">${rows.map(r=>`<tr><td style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)">${r[0]}</td><td style="text-align:right;font-weight:800;color:${r[2]}">${r[1]}</td></tr>`).join('')}</table>`:''}
+  ${res.good?.length?`<h3>Va bene</h3><ul>${res.good.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:''}${res.bad?.length?`<h3>Da migliorare</h3><ul>${res.bad.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:''}
+  ${res.tilt!=null?`<p style="opacity:.7;font-size:14px">Telefono durante la misura: inclinato al massimo di ${res.tilt.toFixed(1)}°.</p>`:'<p style="opacity:.7;font-size:14px">Inclinazione del telefono non letta da questo dispositivo: il risultato vale solo se il telefono era dritto.</p>'}
+  <p style="opacity:.7;font-size:14px">Stima dalla fotocamera, non una diagnosi.</p></div><div class="lv-rep-b"><button class="lv-b" id="lrRe">Rifai</button><button class="lv-b lv-pri" id="lrOk">Salva il risultato</button></div>`;
+  root.appendChild(o);o.querySelector('#lrX').onclick=()=>o.remove();o.querySelector('#lrRe').onclick=()=>{o.remove();reset()};o.querySelector('#lrOk').onclick=()=>{close();onResult?.(res)}};
+ const setRes=r=>{if(st.tmax!=null)r.tilt=st.tmax;res=r;$('#ltUse').disabled=false};
  try{await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Serve la connessione la prima volta.');return}msg('');
  const sideIdx=p=>{const l=[11,23,25,27].reduce((s,i)=>s+(p[i]?.visibility||0),0),r=[12,24,26,28].reduce((s,i)=>s+(p[i]?.visibility||0),0);return l>=r?{s:11,e:13,w:15,h:23,k:25,a:27,ear:7}:{s:12,e:14,w:16,h:24,k:26,a:28,ear:8}};
@@ -450,6 +466,7 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2||$('#ltG').style.display!=='none')return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   let r;try{r=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);const p=r?.landmarks?.[0];if(!p){cue('Entra nell’inquadratura');return}
   drawPose(ctx,p,W,H);const P=i=>({x:p[i].x*W,y:p[i].y*H,v:p[i].visibility??0});const S=sideIdx(p);const ok=ids=>ids.every(i=>(p[i]?.visibility??0)>.55);
+  if(!res){const lvOk=tiltBadge($('#ltLvl'),test==='posture'?2:3,test==='posture'?10:15);if(lvOk===false)return cue('Prima raddrizza il telefono');const T=tiltNow();if(T)st.tmax=Math.max(st.tmax||0,T.roll)}
   if(test==='squat'){if(!ok([S.s,S.h,S.k,S.a]))return cue('Non vedo spalla, anca, ginocchio e caviglia: mettiti di lato');
    const s=P(S.s),h=P(S.h),k=P(S.k),a=P(S.a);const knee=ang(h,k,a);const torso=Math.abs(Math.atan2(s.x-h.x,h.y-s.y)*180/Math.PI);const leg=Math.hypot(h.x-a.x,h.y-a.y)||1;const par=h.y>=k.y-.03*leg;
    if(st.phase==='up'&&knee<125){st.phase='down';st.cur={par:false,torso:0,arms:false}}
