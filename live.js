@@ -216,7 +216,12 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  const msg=t=>{$('#lvMsg').textContent=t||'';$('#lvMsg').style.display=t?'block':'none'};
  const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone 0,5× in alto: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>guide(false)};
  const setMode=m=>{mode=m;an=makeAnalyzer(AM());$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
- let devId=null,cams=[];async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};if(cap.zoom&&cap.zoom.min<(tr.getSettings().zoom??1)){await tr.applyConstraints({advanced:[{zoom:cap.zoom.min}]});msg('Grandangolo attivo: ora puoi stare più vicino.');setTimeout(()=>msg(''),2500)}const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');cams=all;$('#lvWide').hidden=all.length<3&&!cap.zoom}catch(e){}}
+ let devId=null,cams=[],zoomMin=null,zoomOn=false;const isFront=d=>/front|user|anterior|frontal|selfie|facetime/i.test(d.label||'');
+ async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};const fm=tr.getSettings().facingMode||facing;
+  zoomMin=cap.zoom&&cap.zoom.min<1?cap.zoom.min:null;zoomOn=false;
+  const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.label);
+  cams=fm==='user'?all.filter(isFront):all.filter(d=>!isFront(d));
+  const b=$('#lvWide');b.hidden=!(zoomMin||cams.length>1);b.textContent=zoomMin?'0,5×':'Lente';b.setAttribute('aria-pressed','false')}catch(e){}}
  async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,width:{ideal:720},height:{ideal:1280}},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
  async function checkDark(simple){if(stopped)return;let dark=!v.videoWidth;if(!dark){try{const k=document.createElement('canvas');k.width=32;k.height=32;const x=k.getContext('2d');x.drawImage(v,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];dark=s/(d.length/4*3)<6}catch(e){}}
   if(!dark)return;if(!simple){try{await cam(true);return}catch(e){}}msg('L’immagine della fotocamera è nera. Tocca Gira per usare l’altra fotocamera, oppure chiudi le altre app che la stanno usando e riapri Valerio.');say('Non vedo niente: la fotocamera è nera','dark',0)}
@@ -231,7 +236,9 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  $('#lvExN').textContent=(LIST.find(x=>x.id===curId)||{n:MODES[mode]?.n||'Esercizio'}).n;
  $('#lvClose').onclick=close;
  $('#lvVoice').onclick=e=>{voiceOn=!voiceOn;e.target.setAttribute('aria-pressed',voiceOn);e.target.textContent=voiceOn?'🔊':'🔇';if(!voiceOn)speechSynthesis.cancel()};
- $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const cap=tr?.getCapabilities?.()||{};if(cap.zoom&&!cams.length){return}if(cams.length){const i=cams.findIndex(d=>d.deviceId===(devId||tr?.getSettings().deviceId));devId=cams[(i+1)%cams.length].deviceId;try{await cam();msg('Fotocamera '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(cams.find(d=>d.deviceId===devId)?.label?': '+cams.find(d=>d.deviceId===devId).label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questa fotocamera non si apre')}}};
+ $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const b=$('#lvWide');
+  if(zoomMin&&tr){zoomOn=!zoomOn;try{await tr.applyConstraints({advanced:[{zoom:zoomOn?zoomMin:1}]});b.textContent=zoomOn?'1×':'0,5×';b.setAttribute('aria-pressed',String(zoomOn));msg(zoomOn?'Grandangolo attivo: inquadri più corpo da vicino.':'Zoom normale.');setTimeout(()=>msg(''),2500)}catch(e){zoomOn=!zoomOn;msg('Questo telefono non permette lo zoom da qui')}return}
+  if(cams.length>1){const cur=devId||tr?.getSettings().deviceId;const i=cams.findIndex(d=>d.deviceId===cur);const nx=cams[(i+1)%cams.length];devId=nx.deviceId;try{await cam();msg('Obiettivo '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(nx.label?': '+nx.label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questo obiettivo non si apre')}}};
  $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
  $('#lvReset').onclick=()=>{an=makeAnalyzer(AM())};
  let paused=false;
@@ -475,7 +482,7 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
      if(Math.abs(hd)>.12)bad.push(`Testa spostata verso ${hd>0?'un lato':'l’altro lato'}`);
      if(hf>4)bad.push(`Testa in avanti: orecchio circa ${hf.toFixed(0)}% dell’altezza davanti alla spalla`);else good.push('Testa sopra le spalle');
      if(so>4)bad.push('Spalle in avanti rispetto alle anche');else if(so<-4)bad.push('Busto spostato indietro rispetto alle anche');
-     setRes({text:bad.length?bad.join('; '):'Postura allineata nelle misure fatte',good,bad,vals:{spalle:+sh.toFixed(1),bacino:+hp.toFixed(1),testa:+hf.toFixed(1)}});say('Ho finito. Guarda il risultato.','end',0);cue(bad.length?bad[0]:'Postura allineata');$('#ltN').textContent='✓'}}}
+     setRes({text:bad.length?bad.join('; '):'Postura allineata nelle misure fatte',good,bad,vals:{spalle:+sh.toFixed(1),bacino:+hp.toFixed(1),testa:+hf.toFixed(1),lato:+hd.toFixed(2),avanti:+so.toFixed(1)}});say('Ho finito. Guarda il risultato.','end',0);cue(bad.length?bad[0]:'Postura allineata');$('#ltN').textContent='✓'}}}
  };
  raf=requestAnimationFrame(loop)}
 export const __test={setLandmarker:x=>{landmarker=x}};
