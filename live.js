@@ -32,7 +32,7 @@ export const MODES={
  farmer:{n:'Farmer walk',kind:'hold',tip:''},
  zhan:{n:'Zhan zhuang (albero)',kind:'hold',tip:''}
 };
-export const MODE_OF={cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
+export const MODE_OF={lowrow:'row',machrow:'row',cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
 let landmarker=null;
 const TILT={roll:null,pitch:null,t:0,on:false};
