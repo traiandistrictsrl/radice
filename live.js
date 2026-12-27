@@ -37,7 +37,7 @@ export const MODES={
  farmer:{n:'Farmer walk',kind:'hold',tip:''},
  zhan:{n:'Zhan zhuang (albero)',kind:'hold',tip:''}
 };
-export const MODE_OF={pecdeck:'fly:pec',cfly:'fly',cablexo:'fly',pecfly:'fly',revfly:'fly:rev',dbrevfly:'fly:rev',abduct:'abd',adduct:'abd:add',calf:'calf',seatcalf:'calf:seat',shrug:'shrug',bbshrug:'shrug',frontr:'arc',straparm:'arc:down',dips:'bench:dip',benchdip:'bench:dip',hyper:'hinge',lowrow:'row',machrow:'row',cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
+export const MODE_OF={pecdeck:'fly:pec',cfly:'fly',cablexo:'fly',pecfly:'fly',revfly:'fly:rev',dbrevfly:'fly:rev',abduct:'abd',adduct:'abd:add',calf:'calf',seatcalf:'calf:seat',shrug:'shrug',bbshrug:'shrug',frontr:'arc',straparm:'arc:down',dips:'bench:dip',benchdip:'bench:dip',hyper:'hinge',lowrow:'row',machrow:'row',cablecurl:'curl',hammer:'curl',ropepd:'pushd',ohtri:'pushd:oh',chestpr:'bench',shpress:'press',legext:'legpr:ext',latraise:'raise',curl:'curl',bench:'bench',dbbench:'bench',incdb:'bench',floorpr:'bench:floor',bbrow:'row',dbrow:'row',cable:'row',csrow:'row:sup',invrow:'row:inv',pullup:'pull',lat:'pull',apull:'pull',bandlat:'pull',facepull:'facepull',pushd:'pushd',legpr:'legpr',hipth:'hipth',legcurl:'legcurl',hanglr:'hanglr',birddog:'birddog',pallof:'pallof',farmer:'farmer',backsq:'squat',gobsq:'squat',boxsq:'squat',hack:'squat',revlu:'lunge',bulg:'lunge',stepup:'lunge',rdlbb:'hinge',rdldb:'hinge',trapdl:'hinge',slrdl:'hinge',kbsw:'hinge:sw',pushup:'push',ohp:'press',dbohp:'press',landm:'press',pike:'push',sideplk:'plank',deadbug:'plank'};
 
 let landmarker=null;
 const TILT={roll:null,pitch:null,t:0,on:false};
@@ -58,8 +58,10 @@ async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Ca
  return landmarker}
 
 // voce
-let voiceOn=true,lastSaid={},speakQ=0;
-function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;lastSaid[key]=now;if(speechSynthesis.speaking&&key!=='rep')return;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep')speechSynthesis.cancel();speechSynthesis.speak(u)}
+let voiceOn=true,lastSaid={},lastKey='';
+function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;
+ // mentre dice il numero della ripetizione si può accodare una sola correzione; sopra il resto non si parla
+ if(key!=='rep'&&speechSynthesis.speaking&&(lastKey!=='rep'||speechSynthesis.pending))return;lastSaid[key]=now;lastKey=key;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep')speechSynthesis.cancel();speechSynthesis.speak(u)}
 const NUM=['zero','uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci','undici','dodici','tredici','quattordici','quindici','sedici','diciassette','diciotto','diciannove','venti'];
 
 // Analizzatore per modalità
@@ -95,19 +97,51 @@ const V=.45;const vv=(p,i)=>(p[i]?.visibility??0)>V;
 const JN={7:'testa',8:'testa',11:'spalla',12:'spalla',13:'gomito',14:'gomito',15:'polso',16:'polso',23:'anca',24:'anca',25:'ginocchio',26:'ginocchio',27:'caviglia',28:'caviglia'};
 const SEGN={'spalla-gomito':'braccio','gomito-polso':'avambraccio','spalla-anca':'busto e schiena','anca-ginocchio':'coscia e anca','ginocchio-caviglia':'ginocchio e gamba','spalla-spalla':'linea delle spalle','anca-anca':'bacino','testa-spalla':'collo e testa'};
 function segName(a,b){const x=JN[a],y=JN[b];if(!x||!y)return null;return SEGN[x+'-'+y]||SEGN[y+'-'+x]||null}
+// ---- Discesa del peso ----
+// low: come cambia l'angolo misurato mentre il peso scende (-1 cala, 1 cresce).
+// when: 'pre' la discesa viene prima della salita (squat), 'end' chiude la ripetizione (curl), 'next' arriva dopo che la ripetizione è già contata (spinte sopra la testa).
+// R: inversione minima, min: escursione minima, in gradi (per 'pull' in % della larghezza spalle).
+const DOWN='Scendi più lento: circa 2 secondi',BACK='Torna più lento: circa 2 secondi';
+const TEMPO={squat:{low:-1,when:'pre',t:DOWN},lunge:{low:-1,when:'pre',t:DOWN},hinge:{low:-1,when:'pre',t:DOWN},push:{low:-1,when:'pre',t:DOWN},bench:{low:-1,when:'pre',t:DOWN},legpr:{low:-1,when:'pre',t:DOWN},'legpr:ext':{low:-1,when:'next',t:BACK},
+ press:{low:-1,when:'next',t:DOWN},raise:{low:-1,when:'end',t:DOWN},curl:{low:1,when:'end',t:DOWN},row:{low:1,when:'end',t:BACK},pull:{low:-1,when:'end',t:BACK,R:20,min:50},facepull:{low:1,when:'end',t:BACK},pushd:{low:-1,when:'end',t:BACK},hipth:{low:-1,when:'end',t:DOWN},legcurl:{low:1,when:'end',t:BACK},hanglr:{low:1,when:'end',t:DOWN},
+ fly:{low:1,when:'end',t:BACK},'fly:rev':{low:-1,when:'end',t:BACK},abd:{low:-1,when:'end',t:BACK,R:8,min:18},'abd:add':{low:1,when:'end',t:BACK,R:8,min:18},arc:{low:-1,when:'end',t:DOWN},'arc:down':{low:1,when:'end',t:BACK},'hinge:sw':null};
+const SLOW=.9,VSLOW=.55; // secondi: sotto SLOW la discesa è troppo veloce, sotto VSLOW il peso cade
+// Durata della discesa tra il punto alto hi e quello basso lo ({t in ms,h altezza}): tempo fra il 90% e il 10% dell'escursione,
+// riportato all'intero movimento, così le pause in alto e in basso non contano.
+export function dropTime(buf,hi,lo){const a=lo.h+.9*(hi.h-lo.h),b=lo.h+.1*(hi.h-lo.h);let ta=null;const X=(p,q,y)=>p.t+(q.t-p.t)*(p.h-y)/(p.h-q.h);
+ for(let i=1;i<buf.length;i++){const p=buf[i-1],q=buf[i];if(q.t<=hi.t)continue;if(p.t>=lo.t)break;if(p.h>a&&q.h<=a)ta=X(p,q,a);if(ta!=null&&p.h>b&&q.h<=b)return(X(p,q,b)-ta)/700}
+ return null}
+// Segue l'altezza fotogramma per fotogramma e chiama onDrop(secondi) quando una discesa è finita (il peso risale o si ferma)
+function dropTracker(R,min,onDrop){let t=0,buf=[],hi=null,lo=null,sig=null,fall=false,done=false;return{
+ get done(){return fall&&done},
+ add(h,dt){t+=dt;const q={t,h};buf.push(q);while(buf.length>2&&t-buf[0].t>20000)buf.shift();
+  if(!hi){hi=q;return}
+  if(!fall){if(h>=hi.h)hi=q;else if(h<hi.h-R){fall=true;done=false;lo=q;sig=q}}
+  else{if(h<lo.h){lo=q;if(h<sig.h-10)done=false}
+   if(h<sig.h-Math.max(1,.04*(hi.h-lo.h)))sig=q;
+   if(!done&&(h>lo.h+R||t-sig.t>350)&&hi.h-lo.h>=min){done=true;const s=dropTime(buf,hi,lo);if(s!=null)onDrop(s)}
+   if(h>lo.h+R){fall=false;hi=q}}}}}
 const repScore=iss=>Math.max(30,100-Object.values(iss).reduce((t,l)=>t+(l>1?25:12),0));
 export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{},bad:{},cueLvl:0,txt:{},where:{},pend:{},log:[],_dl:0,_vl:0};
+ const TP=String(mode0) in TEMPO?TEMPO[mode0]:TEMPO[mode];st.when=TP?.when;
  const sm=(k,v)=>{st.ema[k]=st.ema[k]==null?v:st.ema[k]*.6+v*.4;return st.ema[k]};
  const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
  const mark=(pairs,lvl,ms=1300)=>{const u=performance.now()+ms;for(const [a,b] of pairs){const k=key(a,b);const o=st.bad[k];if(!o||o.until<performance.now()||o.lvl<=lvl)st.bad[k]={lvl,until:u}}};
- const issue=(k,t,lvl=1,pairs=[])=>{st.issues[k]=(st.issues[k]||0)+1;st.txt[k]=t;st.pend[k]=Math.max(st.pend[k]||0,lvl);const w=st.where[k]||(st.where[k]=[]);for(const [a,b] of pairs){const n=segName(a,b);if(n&&!w.includes(n))w.push(n)}st.lvMax=st.lvMax||{};st.lvMax[k]=Math.max(st.lvMax[k]||0,lvl);st.cue=t;st.cueLvl=Math.max(st.cueLvl,lvl);if(pairs.length)mark(pairs,lvl);say(t,k,lvl>1?2600:4500)};
+ const issue=(k,t,lvl=1,pairs=[],voice=t)=>{st.issues[k]=(st.issues[k]||0)+1;st.txt[k]=t;st.pend[k]=Math.max(st.pend[k]||0,lvl);const w=st.where[k]||(st.where[k]=[]);for(const [a,b] of pairs){const n=segName(a,b);if(n&&!w.includes(n))w.push(n)}st.lvMax=st.lvMax||{};st.lvMax[k]=Math.max(st.lvMax[k]||0,lvl);st.cue=t;st.cueLvl=Math.max(st.cueLvl,lvl);if(pairs.length)mark(pairs,lvl);say(voice,k,lvl>1?2600:4500)};
  const side=p=>{const sc=ids=>ids.reduce((t,i)=>t+(p[i]?.visibility||0),0);const l=sc([L.lh,L.lk,L.la,L.ls,L.le,L.lw]),r=sc([L.rh,L.rk,L.ra,L.rs,L.re,L.rw]);return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la,f:31,ear:7}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra,f:32,ear:8}};
+ // a voce solo la parte breve, per finire prima del numero successivo
+ const slow=l=>issue('fast',TP.t,l,[],TP.t.split(':')[0]);const eccLvl=s=>s<VSLOW?2:s<SLOW?1:0;
  const repDone=(extra)=>{const nw=performance.now();if(st.lastRep&&nw-st.lastRep<700)return;st.lastRep=nw;st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();
-  const rec={n:st.reps,dur:+((nw-(st.prevRep||st.t0||nw))/1000).toFixed(1),depth:st.depths.length>st._dl?Math.round(st.depths.at(-1)):null,con:st.vel?.length>st._vl?+st.vel.at(-1).toFixed(2):null,iss:{...st.pend}};
+  let ecc=null;if(TP&&TP.when!=='next'&&st.ecc!=null&&(TP.when==='pre'||trk.done)){ecc=st.ecc;st.ecc=null;const l=eccLvl(ecc);if(l)slow(l)}
+  const rec={n:st.reps,ecc,dur:+((nw-(st.prevRep||st.t0||nw))/1000).toFixed(1),depth:st.depths.length>st._dl?Math.round(st.depths.at(-1)):null,con:st.vel?.length>st._vl?+st.vel.at(-1).toFixed(2):null,iss:{...st.pend}};
   st._dl=st.depths.length;st._vl=st.vel?.length||0;st.pend={};st.prevRep=nw;rec.score=repScore(rec.iss);st.log.push(rec)};
+ // discesa finita: se la ripetizione è già contata si aggiunge a quella, altrimenti la prende repDone
+ const onDrop=s=>{s=+s.toFixed(1);st.lastEcc=s;const last=st.log.at(-1);if(TP.when==='pre'||!last||last.ecc!=null){st.ecc=s;return}
+  last.ecc=s;const l=eccLvl(s);if(!l)return;const old=st.pend.fast;slow(l);if(old==null)delete st.pend.fast;else st.pend.fast=old;last.iss.fast=l;last.score=repScore(last.iss)};
+ const newTrk=()=>TP?dropTracker(TP.R||15,TP.min||30,onDrop):null;let trk=newTrk();
  const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>(p[S[k]]?.visibility??0)<.6);
  const sev=(x,o,r)=>x>=r?2:x>=o?1:0;
- return {st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}st.t0??=performance.now();
+ const A={st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}st.t0??=performance.now();
   if(mode==='squat'||mode==='lunge'){
    const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};let torso=null;if(vv(p,S.s)){torso=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);m.Busto=torso}
    if(st.phase==='up'&&knee<140){st.phase='down';st.min=999}
@@ -151,7 +185,7 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
      repDone(()=>{if(d>(SUB==='floor'?110:SUB==='dip'?100:95))issue('depth',SUB==='floor'?'Porta i gomiti fino a terra':SUB==='dip'?'Scendi fino ad avere i gomiti a 90 gradi':'Scendi fino a sfiorare il petto',d>(SUB==='dip'?115:110)?2:1,ARM);
       const v0=st.vel[0],loss=v0&&con>0?Math.round((1-v0/con)*100):0;st.loss=loss;if(st.vel.length>2&&loss>=30)say('La salita rallenta: '+(loss>=40?'sei vicino al cedimento':'circa una ripetizione in riserva'),'loss',9000)})}}
    if(st.phase==='up'&&st.reps>0&&el>140&&el<158&&st.min<999){st.lock=(st.lock||0)+dt;if(st.lock>900){issue('lock','Distendi del tutto le braccia in alto',1,ARM);st.lock=0}}else st.lock=0;
-   if(st.vel?.length)m['Salita s']=st.vel.at(-1);if(st.loss)m['Calo velocità %']=st.loss}
+   if(st.vel?.length)m.Salita=st.vel.at(-1);if(st.loss)m['Calo velocità %']=st.loss}
   else if(mode==='row'){const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};const tor=Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI;m.Busto=Math.abs(tor);
    if(st.phase==='up'&&el<120){st.phase='down';st.min=999;st.t0=tor;st.tmin=tor;st.tmax=tor}
    if(st.phase==='down'){st.min=Math.min(st.min,el);st.tmin=Math.min(st.tmin,tor);st.tmax=Math.max(st.tmax,tor);if(SUB!=='sup'&&SUB!=='inv'&&st.tmax-st.tmin>14)issue('swing','Busto fermo: tira con la schiena, non con lo slancio',st.tmax-st.tmin>22?2:1,[[S.s,S.h]]);
@@ -183,9 +217,9 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
    if(st.phase==='up'&&hip<130){st.phase='down';st.max=0}
    if(st.phase==='down'&&hip>150){st.phase='top';st.max=0;st.hold=0}
    if(st.phase==='top'){st.max=Math.max(st.max,hip);if(hip<135){st.phase='down';st.depths.push(st.max);repDone(()=>{if(st.max<165)issue('depth','Spingi le anche fino in alto: busto e cosce in linea',st.max<155?2:1,[[S.s,S.h],[S.h,S.k]])})}}}
-  else if(mode==='legcurl'){st.clock=(st.clock||0)+dt;const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};
+  else if(mode==='legcurl'){const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};
    if(st.phase==='up'&&knee<130){st.phase='down';st.min=999}
-   if(st.phase==='down'){if(knee<st.min){st.min=knee;st.tMin=st.clock}if(knee>150){st.phase='up';const d=st.min,ecc=(st.clock-(st.tMin||st.clock))/1000;st.depths.push(d);repDone(()=>{if(d>85)issue('depth','Porta i talloni più vicino ai glutei',d>100?2:1,[[S.k,S.a]]);else if(ecc<1)issue('fast','Torna giù più lento, in 2 secondi',1,[[S.k,S.a]])})}}}
+   if(st.phase==='down'){st.min=Math.min(st.min,knee);if(knee>150){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>85)issue('depth','Porta i talloni più vicino ai glutei',d>100?2:1,[[S.k,S.a]])})}}}
   else if(mode==='hanglr'){const hip=sm('h',ang(p[S.s],p[S.h],p[S.k]));m={Anca:hip};st.sx=st.sx||[];st.sx.push(p[S.h].x);if(st.sx.length>45)st.sx.shift();
    if(st.phase==='up'&&hip<140){st.phase='down';st.min=999}
    if(st.phase==='down'){st.min=Math.min(st.min,hip);if(hip>160){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>110)issue('depth','Gambe più in alto, almeno all’altezza delle anche',d>125?2:1,[[S.h,S.k]])})}}
@@ -247,7 +281,11 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
    if(sway>12)issue('sway','Radica i piedi, lascia scendere il peso',sway>20?2:1,LEG);
    st.hold+=dt;if(good)st.holdOk+=dt;const s=Math.floor(st.holdOk/1000);if(s&&s%30===0)say(['Respira con l’addome','Spalle morbide, testa sospesa','Lascia andare le tensioni'][(s/30)%3|0],'t'+s,0)}
   if(!st.lbl){const k0=Object.keys(m)[0];if(k0)st.lbl=k0}
-  return{m}}}}
+  return{m}}};
+ const base=A.step;A.step=(p,dt)=>{const o=base(p,dt);if(!TP)return o;const x=o.m&&Object.values(o.m)[0];if(o.need||x==null){trk=newTrk();st.ecc=null;return o}
+  trk.add(-TP.low*x,dt);if(st.lastEcc!=null)o.m.Discesa=st.lastEcc;return o};
+ return A}
+const mFmt=(k,x)=>k==='Discesa'||k==='Salita'?x.toFixed(1)+' s':Math.round(x)+(k==='Oscillazione'||k.includes('%')||k==='Mani/spalle'?'':'°');
 const COL=['rgba(95,211,196,.95)','#ff9f1c','#ff3b30'];
 function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st.bad;const lv=(a,b)=>{const k=a<b?a+'-'+b:b+'-'+a;const o=bad[k];return o&&o.until>now?o.lvl:0};
  const lw=Math.max(4,W/150);const E=mode==='hinge'?EDGES.concat([[7,11],[8,12]]):EDGES;
@@ -298,7 +336,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  const showRep=()=>{const s=an.st;const ex=LIST.find(x=>x.id===curId);const R=buildReport(s,mode,ex?.n);paused=true;const K=(s.reps&&kgFor?.(curId))||{};
   const o=document.createElement('div');o.className='lv-rep';o.innerHTML=`<div class="lv-rep-h"><b>Rapporto della serie</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body">${reportHtml(R)}</div>${K.ask?`<label class="lv-kg">Peso usato <input id="lrKg" type="number" inputmode="decimal" step="0.5" min="0" value="${K.kg??''}" placeholder="kg"> kg <small>per lo storico</small></label>`:K.kg!=null&&K.kg!==''?`<p class="lv-kg">Peso dalla tabella: <b>${esc2(K.kg)} kg</b></p>`:''}<div class="lv-rep-b"><button class="lv-b" id="lrNew">Nuova serie</button><button class="lv-b lv-pri" id="lrSave">Salva nello storico</button></div>`;root.appendChild(o);
   say(R.bad.length?'Serie finita. '+R.tip:'Serie finita. Ottimo lavoro, nessun errore.','end',0);
-  const rec={mode,exId:curId,name:R.name,reps:s.reps,secs:R.secs,depths:s.depths.map(Math.round),issues:{...s.issues},seen,report:{score:R.score,loss:R.loss??null,lossSrc:R.lossSrc||null,rir:R.rir||null,lbl:R.lbl,depthAvg:R.depthAvg??null,durAvg:R.durAvg??null,hold:R.hold,tot:R.tot,log:R.log.map(r=>({n:r.n,depth:r.depth,con:r.con,dur:r.dur,score:r.score,iss:Object.keys(r.iss).map(k=>shortT(R,k))})),good:R.good,bad:R.bad.map(x=>({t:x.t,lvl:x.lvl,n:x.n,reps:x.reps,where:x.where})),romVar:!!R.romVar,depthSd:R.depthSd??null,tip:R.tip}};
+  const rec={mode,exId:curId,name:R.name,reps:s.reps,secs:R.secs,depths:s.depths.map(Math.round),issues:{...s.issues},seen,report:{score:R.score,loss:R.loss??null,lossSrc:R.lossSrc||null,rir:R.rir||null,lbl:R.lbl,depthAvg:R.depthAvg??null,durAvg:R.durAvg??null,eccAvg:R.eccAvg??null,hold:R.hold,tot:R.tot,log:R.log.map(r=>({n:r.n,depth:r.depth,ecc:r.ecc??null,con:r.con,dur:r.dur,score:r.score,iss:Object.keys(r.iss).map(k=>shortT(R,k))})),good:R.good,bad:R.bad.map(x=>({t:x.t,lvl:x.lvl,n:x.n,reps:x.reps,where:x.where})),romVar:!!R.romVar,depthSd:R.depthSd??null,tip:R.tip}};
   let saved=false;const doSave=()=>{if(!saved){saved=true;const v=o.querySelector('#lrKg')?.value;rec.kg=K.ask?(v!==''&&v!=null&&!isNaN(+v)?+v:null):(K.kg!=null&&K.kg!==''?+K.kg:null);onSave?.(rec)}};
   o.querySelector('#lrSave').onclick=()=>{doSave();say('Serie salvata.','end',0);close()};
   o.querySelector('#lrNew').onclick=()=>{doSave();o.remove();an=makeAnalyzer(AM());seen=0;paused=false;say('Salvata. Pronto per la prossima serie.','end',0)};
@@ -314,7 +352,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
   $('#lvP').innerHTML=N.req.map(k=>[k,1]).map(([k,r])=>`<span class="${(p[S[k]]?.visibility??0)>=.6?'ok':r?'no':'op'}">${PTN[k]}${r?'':' (facoltativo)'}</span>`).join('');
   if(out.need){an.st.phase='up';an.st.okRun=0;const t='Non vedo '+out.miss.map(k=>PTN[k]).join(', ');$('#lvCue').textContent=t;$('#lvCue').className='lv-cue l1';say(t+'. '+(N.place.split('.')[0])+'.','need',8000);return}
   const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;if(s.cue){$('#lvCue').textContent=s.cue;$('#lvCue').className='lv-cue l'+s.cueLvl;an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800){$('#lvCue').textContent='';$('#lvCue').className='lv-cue'}
-  $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${Math.round(x)}${k==='Oscillazione'?'':'°'}</b></span>`).join('')};
+  $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${mFmt(k,x)}</b></span>`).join('')};
  raf=requestAnimationFrame(loop)}
 
 // ================= Rapporto di fine serie (Valerio dal vivo) =================
@@ -328,15 +366,19 @@ export function buildReport(st,mode,name){const hold=MODES[mode]?.kind==='hold';
  const dd=log.map(r=>r.depth).filter(x=>x!=null);if(dd.length){const m=dd.reduce((a,b)=>a+b,0)/dd.length;R.depthAvg=Math.round(m);R.depthSd=Math.round(Math.sqrt(dd.reduce((a,b)=>a+(b-m)**2,0)/dd.length))}
  const cc=log.map(r=>r.con).filter(x=>x!=null&&x>0);
  if(cc.length>=3){const best=Math.min(...cc.slice(0,3));R.loss=Math.max(0,Math.round((1-best/cc.at(-1))*100));R.lossSrc='salita'}
- else{const du=log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length>=4){const a=(du[0]+du[1])/2,b=(du.at(-1)+du.at(-2))/2;R.loss=Math.max(0,Math.round((1-a/b)*100));R.lossSrc='durata'}}
+ else{const lift=(r,i)=>{const e=st.when==='next'?log[i-1]?.ecc:r.ecc;return e!=null&&r.dur<15&&r.dur-e>.2?r.dur-e:null};
+  // senza la discesa: scendere più lento non è fatica
+  const li=log.map(lift).slice(1);const du=li.length&&li.every(x=>x!=null)?li:log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length>=4){const a=(du[0]+du[1])/2,b=(du.at(-1)+du.at(-2))/2;R.loss=Math.max(0,Math.round((1-a/b)*100));R.lossSrc='durata'}}
  if(R.loss!=null)R.rir=rirFromLoss(R.loss);
  const du=log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length)R.durAvg=+(du.reduce((a,b)=>a+b,0)/du.length).toFixed(1);
+ const ee=log.map(r=>r.ecc).filter(x=>x!=null);if(ee.length)R.eccAvg=+(ee.reduce((a,b)=>a+b,0)/ee.length).toFixed(1);
  // dove hai fatto bene
  const good=[],bad=[];const clean=log.filter(r=>!Object.keys(r.iss).length).length;
  if(hold){if(R.score>=85)good.push(`Posizione tenuta bene per ${R.secs} secondi su ${R.tot}.`);else if(R.secs)good.push(`${R.secs} secondi in buona posizione.`)}
  else{if(N&&clean===N)good.push(`Tecnica pulita in tutte le ${N} ripetizioni.`);else if(clean)good.push(`${clean} ripetizioni su ${N} senza errori.`);
   if(R.depthSd!=null&&dd.length>=3&&R.depthSd<=6)good.push(`Ampiezza costante: ${R.lbl.toLowerCase()} sempre intorno a ${R.depthAvg}° (±${R.depthSd}°).`);
   if(R.loss!=null&&R.loss<20)good.push('Hai mantenuto la velocità fino alla fine.');
+  if(R.eccAvg>=1.5&&!R.issues.some(x=>x.k==='fast'))good.push(`Discesa controllata: ${R.eccAvg} s in media.`);
   if(R.durAvg!=null&&R.durAvg>=2&&R.durAvg<=5)good.push(`Ritmo controllato: circa ${R.durAvg} s a ripetizione.`)}
  for(const x of R.issues)bad.push(x);
  if(!hold&&R.depthSd!=null&&dd.length>=3&&R.depthSd>10)R.romVar=true;
@@ -353,15 +395,16 @@ export function buildReport(st,mode,name){const hold=MODES[mode]?.kind==='hold';
 
 function bars(vals,{max,cls,fmt,unit,title}){const W=300,H=96,n=vals.length;if(!n)return'';const bw=Math.min(28,(W-8)/n-4),gap=(W-n*bw)/(n+1);const mx=max||Math.max(...vals.filter(v=>v!=null),1);
  return `<svg viewBox="0 0 ${W} ${H+18}" class="lr-ch" role="img" aria-label="${title}">${vals.map((v,i)=>{if(v==null)return'';const h=Math.max(3,(v/mx)*(H-16)),x=gap+i*(bw+gap),y=H-h;return `<g><title>Rip. ${i+1}: ${fmt(v)}${unit}</title><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" class="${cls?cls(v):'n'}"/><text x="${(x+bw/2).toFixed(1)}" y="${(y-4).toFixed(1)}" text-anchor="middle">${fmt(v)}</text><text x="${(x+bw/2).toFixed(1)}" y="${H+14}" text-anchor="middle" class="ax">${i+1}</text></g>`}).join('')}<line x1="0" x2="${W}" y1="${H}" y2="${H}" class="bl"/></svg>`}
-const sc=v=>v>=85?'g':v>=70?'y':'r';
+const sc=v=>v>=85?'g':v>=70?'y':'r';const eccCls=v=>v<SLOW?'r':v<1.5?'y':'g';
 export function reportHtml(R){const L=R.log;const issLbl={};
  const kpi=(v,l)=>`<div class="lr-k"><b>${v}</b><span>${l}</span></div>`;
- const hasCon=L.some(r=>r.con!=null);
+ const hasCon=L.some(r=>r.con!=null),hasEcc=L.some(r=>r.ecc!=null);
  return `<div class="va-card va-head"><div class="va-score" style="--p:${R.score}%"><b>${R.score}</b><small>/100</small></div><div><h3>${esc2(R.name)}</h3><p>${R.hold?`${R.secs} s in buona posizione su ${R.tot} s`:`${R.reps} ripetizioni`}${R.loss!=null?` · calo di velocità ${R.loss}%`:''}</p>${R.rir?`<p class="va-small">Ripetizioni in riserva, stima${R.lossSrc==='durata'?' grezza dai tempi':' dalla velocità di salita'}: ${R.rir}.</p>`:''}</div></div>
- <div class="lr-kpis">${R.hold?kpi(R.secs+' s','tenuti bene')+kpi(R.tot+' s','totali')+kpi(R.issues.length,'tipi di errore'):kpi(R.reps,'ripetizioni')+kpi(L.filter(r=>!Object.keys(r.iss).length).length,'senza errori')+(R.depthAvg!=null?kpi(R.depthAvg+'°',R.lbl.toLowerCase()+' medio'):'')+(R.durAvg!=null?kpi(R.durAvg+' s','per ripetizione'):'')}</div>
+ <div class="lr-kpis">${R.hold?kpi(R.secs+' s','tenuti bene')+kpi(R.tot+' s','totali')+kpi(R.issues.length,'tipi di errore'):kpi(R.reps,'ripetizioni')+kpi(L.filter(r=>!Object.keys(r.iss).length).length,'senza errori')+(R.depthAvg!=null?kpi(R.depthAvg+'°',R.lbl.toLowerCase()+' medio'):'')+(hasEcc?kpi(R.eccAvg+' s','discesa media'):'')+(R.durAvg!=null?kpi(R.durAvg+' s','per ripetizione'):'')}</div>
  ${!R.hold&&L.length?`<div class="va-card"><h3>Punti per ripetizione</h3>${bars(L.map(r=>r.score),{max:100,cls:sc,fmt:v=>v,unit:' punti',title:'Punti per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>85 e oltre <i class="y"></i>70-84 <i class="r"></i>sotto 70</p></div>
- <div class="va-card"><h3>${hasCon?'Tempo di salita':'Durata di ogni ripetizione'}</h3>${bars(L.map((r,i)=>hasCon?r.con:(i?r.dur:null)),{fmt:v=>(+v).toFixed(1),unit:' s',title:'Tempi per ripetizione'})}<p class="va-small">${hasCon?'Se la salita si allunga, stai rallentando: è il segnale della fatica.':'Barre che crescono verso la fine = stai rallentando. La prima ripetizione non ha un tempo di riferimento.'}</p></div>
- <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${esc2(R.lbl)}</th><th>${hasCon?'Salita':'Durata'}</th><th>Errori</th><th>Punti</th></tr>${L.map((r,i)=>`<tr><td>${r.n}</td><td>${r.depth!=null?r.depth+'°':'–'}</td><td>${hasCon?(r.con!=null?r.con+' s':'–'):(i?r.dur+' s':'–')}</td><td class="lr-e">${Object.entries(r.iss).map(([k,l])=>`<span class="${l>1?'r':'y'}">${esc2(shortT(R,k))}</span>`).join(' ')||'<span class="g">nessuno</span>'}</td><td><b class="${sc(r.score)}">${r.score}</b></td></tr>`).join('')}</table></div>`:''}
+ ${hasEcc?`<div class="va-card"><h3>Tempo di discesa</h3>${bars(L.map(r=>r.ecc),{cls:eccCls,fmt:v=>(+v).toFixed(1),unit:' s',title:'Tempo di discesa per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>1,5 s e oltre <i class="y"></i>0,9-1,4 s <i class="r"></i>troppo veloce</p></div>`:''}
+ <div class="va-card"><h3>${hasCon?'Tempo di salita':'Durata di ogni ripetizione'}</h3>${bars(L.map((r,i)=>hasCon?r.con:(i?r.dur:null)),{fmt:v=>(+v).toFixed(1),unit:' s',title:'Tempi per ripetizione'})}<p class="va-small">${hasCon?'Se la salita si allunga, stai rallentando: è il segnale della fatica.':hasEcc?'Comprende discesa, salita e pause. La prima ripetizione non ha un tempo di riferimento.':'Barre che crescono verso la fine = stai rallentando. La prima ripetizione non ha un tempo di riferimento.'}</p></div>
+ <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${esc2(R.lbl)}</th>${hasEcc?'<th>Discesa</th>':''}<th>${hasCon?'Salita':'Durata'}</th><th>Errori</th><th>Punti</th></tr>${L.map((r,i)=>`<tr><td>${r.n}</td><td>${r.depth!=null?r.depth+'°':'–'}</td>${hasEcc?`<td>${r.ecc!=null?`<span class="${eccCls(r.ecc)}">${r.ecc} s</span>`:'–'}</td>`:''}<td>${hasCon?(r.con!=null?r.con+' s':'–'):(i?r.dur+' s':'–')}</td><td class="lr-e">${Object.entries(r.iss).map(([k,l])=>`<span class="${l>1?'r':'y'}">${esc2(shortT(R,k))}</span>`).join(' ')||'<span class="g">nessuno</span>'}</td><td><b class="${sc(r.score)}">${r.score}</b></td></tr>`).join('')}</table></div>`:''}
  <div class="va-card"><h3>Dove hai fatto bene</h3>${R.good.length?`<ul>${R.good.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:'<p class="va-small">Questa volta niente da segnalare in positivo: la prossima andrà meglio.</p>'}</div>
  <div class="va-card"><h3>Dove puoi migliorare</h3>${R.bad.length||R.romVar?`<ul>${R.bad.map(x=>`<li><b class="${x.lvl>1?'lr-r':'lr-y'}">${x.lvl>1?'Da correggere':'Attenzione'}</b> ${esc2(x.t)}<br><span class="va-small">${R.hold?x.n+' segnalazioni':`${x.n} su ${R.reps} ripetizioni (${x.reps.slice(0,8).join(', ')}${x.reps.length>8?'…':''})`}${x.where.length?' · dove: '+esc2(x.where.join(', ')):''}</span></li>`).join('')}${R.romVar?`<li><b class="lr-y">Attenzione</b> Ampiezza variabile tra le ripetizioni (±${R.depthSd}°).</li>`:''}</ul>`:'<p>Nessun errore rilevato. Ottimo lavoro.</p>'}</div>
  <div class="va-card lr-tip"><div class="orb" aria-hidden="true"></div><div><h3>Il consiglio di Valerio</h3><p>${esc2(R.tip)}</p></div></div>
@@ -376,11 +419,16 @@ const VMODE={
  lunge:{sig:'knee',hi:155,lo:125,first:'ecc',pt:'hip',lbl:'Ginocchio'},
  hinge:{sig:'hip',hi:160,lo:140,first:'ecc',pt:'wrist',lbl:'Anca'},
  push:{sig:'elbow',hi:150,lo:120,first:'ecc',pt:'sho',lbl:'Gomito'},
- press:{sig:'elbow2',hi:150,lo:110,first:'con',pt:'wrist2',lbl:'Gomiti'}
+ press:{sig:'elbow2',hi:150,lo:110,first:'con',pt:'wrist2',lbl:'Gomiti'},
+ // tirate: si parte dalle braccia distese e il gomito si chiude. top: chiusura minima del gomito, min: escursione minima (gradi)
+ curl:{sig:'elbow',pull:true,top:65,min:45,lbl:'Gomito'},
+ row:{sig:'elbow',pull:true,top:55,min:35,lbl:'Gomito'},
+ pull:{sig:'elbowP',pull:true,top:60,min:45,lbl:'Gomiti'}
 };
 export const VIDEO_MODES=Object.keys(VMODE);
 function sideOf(p){const l=p[L.lh].visibility+p[L.lk].visibility+p[L.la].visibility+p[L.ls].visibility+p[L.lw].visibility,r=p[L.rh].visibility+p[L.rk].visibility+p[L.ra].visibility+p[L.rs].visibility+p[L.rw].visibility;return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra}}
-function feats(p,W,H){const P=i=>({x:p[i].x*W,y:p[i].y*H,visibility:p[i].visibility});const S=sideOf(p);const g=k=>P(S[k]);
+const SIDES=[{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la},{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra}];
+function feats(p,W,H,S=sideOf(p)){const P=i=>({x:p[i].x*W,y:p[i].y*H,visibility:p[i].visibility});const g=k=>P(S[k]);
  const f={vis:Math.min(p[S.h].visibility,p[S.k].visibility,p[S.s].visibility)};
  f.knee=ang(g('h'),g('k'),g('a'));f.hip=ang(g('s'),g('h'),g('k'));f.elbow=ang(g('s'),g('e'),g('w'));
  f.elbow2=(ang(P(L.ls),P(L.le),P(L.lw))+ang(P(L.rs),P(L.re),P(L.rw)))/2;
@@ -389,19 +437,25 @@ function feats(p,W,H){const P=i=>({x:p[i].x*W,y:p[i].y*H,visibility:p[i].visibil
  const nose=P(L.nose),am=mid(P(L.la),P(L.ra));f.body=Math.hypot(nose.x-am.x,nose.y-am.y);
  f.kneeW=Math.abs(P(L.lk).x-P(L.rk).x);f.ankW=Math.abs(P(L.la).x-P(L.ra).x);f.front=f.ankW>W*.06&&Math.abs(P(L.ls).x-P(L.rs).x)>W*.08;
  f.wAsym=Math.abs(P(L.lw).y-P(L.rw).y)/(f.body||1);
+ // per le tirate
+ const arm=T=>Math.min(p[T.s].visibility,p[T.e].visibility,p[T.w].visibility),aL=arm(SIDES[0]),aR=arm(SIDES[1]);
+ f.visArm=Math.min(arm(S),p[S.h].visibility);f.visArms=Math.max(aL,aR);
+ const elb=T=>ang(P(T.s),P(T.e),P(T.w));f.elbowP=Math.abs(aL-aR)<.25?f.elbow2:elb(SIDES[aL>aR?0:1]);
+ f.tor=Math.atan2(sh.x-hp.x,hp.y-sh.y)*180/Math.PI;f.upArm=ang(hp,sh,g('e'));f.trunk=Math.hypot(sh.x-hp.x,sh.y-hp.y);
+ const w=g('w'),sm=mid(P(L.ls),P(L.rs)),wm=mid(P(L.lw),P(L.rw));f.wx=w.x;f.wy=w.y;const hm=mid(P(L.lh),P(L.rh));f.torM=Math.atan2(sm.x-hm.x,hm.y-sm.y)*180/Math.PI;f.rx=wm.x-sm.x;f.ry=wm.y-sm.y;f.chin=(wm.y-nose.y)/(f.trunk||1);
  return f}
-export async function analyzeVideo(file,{mode='squat',heightCm=175,onProgress}={}){
+export async function analyzeVideo(file,{mode='squat',sub='',heightCm=175,onProgress}={}){
  const lm=await load(t=>onProgress?.(t,0));const url=URL.createObjectURL(file);const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
  await new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=()=>rej(new Error('video'))});const dur=v.duration;if(!isFinite(dur)||!dur)throw new Error('video');
- const W=v.videoWidth,H=v.videoHeight;const step=Math.max(1/10,dur/420);const frames=[];let ts=performance.now();
+ const W=v.videoWidth,H=v.videoHeight;const step=Math.max(1/15,dur/720);const frames=[];let ts=performance.now();
  for(let t=0;t<dur;t+=step){v.currentTime=t;await new Promise(r=>{v.onseeked=r});await new Promise(r=>requestAnimationFrame(r));ts=Math.max(ts+1,performance.now());let res;try{res=lm.detectForVideo(v,ts)}catch(e){res=null}
   const p=res?.landmarks?.[0];frames.push({t,p:p?p.map(q=>({x:q.x,y:q.y,visibility:q.visibility??1})):null});onProgress?.('Valerio guarda il video…',t/dur)}
- const r=repsFrom(frames,mode,W,H,heightCm);return{...r,frames,W,H,url,dur,mode}}
-function repsFrom(frames,mode,W,H,heightCm){const cfg=VMODE[mode];const F=frames.map(fr=>fr.p?{t:fr.t,...feats(fr.p,W,H)}:null);const ok=F.filter(f=>f&&f.vis>.4);
+ const r=repsFrom(frames,mode,W,H,heightCm,sub);return{...r,frames,W,H,url,dur,mode}}
+export function repsFrom(frames,mode,W,H,heightCm,sub){const cfg=VMODE[mode];if(cfg.pull)return pullReps(frames,mode,W,H,heightCm,sub);const F=frames.map(fr=>fr.p?{t:fr.t,...feats(fr.p,W,H)}:null);const ok=F.filter(f=>f&&f.vis>.4);
  if(ok.length<8)return{reps:[],seen:ok.length,issues:[]};
- const bodyPx=ok.map(f=>f.body).sort((a,b)=>a-b)[ok.length>>1];const mPerPx=(heightCm/100*.9)/(bodyPx||1);
+ const coarse=isCoarse(frames);const bodyPx=ok.map(f=>f.body).sort((a,b)=>a-b)[ok.length>>1];const mPerPx=(heightCm/100*.9)/(bodyPx||1);
  // segnale smussato
- let ema=null;const S=ok.map(f=>{const x=f[cfg.sig];ema=ema==null?x:ema*.55+x*.45;return{...f,s:ema,y:cfg.pt==='hip'?f.hipY:cfg.pt==='sho'?f.shoY:cfg.pt==='wrist'?f.wristY:f.wrist2Y}});
+ const S=smooth(ok.map(f=>f[cfg.sig])).map((x,i)=>{const f=ok[i];return{...f,s:x,y:cfg.pt==='hip'?f.hipY:cfg.pt==='sho'?f.shoY:cfg.pt==='wrist'?f.wristY:f.wrist2Y}});
  const reps=[];let state=null,lastHi=null,lastLo=null,cur=null;
  for(const f of S){
   if(cfg.first==='ecc'){
@@ -413,49 +467,90 @@ function repsFrom(frames,mode,W,H,heightCm){const cfg=VMODE[mode];const F=frames
    else if(f.s>cfg.hi&&state==='bottom'){state='top';cur={tStart:lastLo.t,yStart:lastLo.y,tTop:f.t,yTop:f.y,max:f.s,torso:f.torso,asym:f.wAsym}}
    if(state==='top'&&cur){if(f.s>cur.max)cur.max=f.s;cur.torso=Math.max(cur.torso,f.torso);cur.asym=Math.max(cur.asym,f.wAsym)}}}
  if(cur&&cfg.first==='con'){cur.tEnd=null;reps.push(cur)}
- const minDisp=bodyPx*.12;const clean=reps.filter(r=>cfg.first==='ecc'?(r.tEnd-r.tMin)>=.25&&Math.abs(r.yMin-r.yEnd)>=minDisp:(r.tTop-r.tStart)>=.25&&Math.abs(r.yStart-r.yTop)>=minDisp);
+ // discesa e salita misurate tra il punto più alto e quello più basso, senza le pause
+ const B=S.map(f=>({t:f.t*1000,h:f.s,y:f.y})),mir=[...B].reverse().map(q=>({...q,t:-q.t}));const ext=(a,b,sg)=>B.filter(q=>q.t>=a*1000&&q.t<=b*1000).reduce((m,q)=>!m||sg*q.h>sg*m.h?q:m,null);
+ const fall=(hi,lo)=>hi&&lo&&lo.t>hi.t?dropTime(B,hi,lo):null,rise=(lo,hi)=>hi&&lo&&hi.t>lo.t?dropTime(mir,{t:-hi.t,h:hi.h},{t:-lo.t,h:lo.h}):null;
+ reps.forEach((r,i)=>{const nx=reps[i+1],pv=reps[i-1];let a,b;
+  if(cfg.first==='ecc'){b=ext(r.tStart,r.tEnd,-1);r.drop=fall(ext(pv?pv.tEnd:0,r.tMin,1),b);a=ext(r.tEnd,nx?nx.tStart:1e9,1)}
+  else{b=ext(pv?pv.tTop:0,r.tTop,-1);a=ext(r.tTop,r.tEnd??1e9,1);r.drop=r.tEnd?fall(a,ext(r.tTop,nx?.tTop??1e9,-1)):null}
+  r.up=rise(b,a)??0;r.disp=a&&b?Math.abs(a.y-b.y):0});
+ const minDisp=bodyPx*.12;const clean=reps.filter(r=>r.up>=.25&&r.disp>=minDisp);
  const out=clean.map((r,i)=>{const o={n:i+1,issues:[],tStart:r.tStart};let pen=0;const add=(k,t,pn)=>{o.issues.push({k,t});pen+=pn};
-  if(cfg.first==='ecc'){o.depth=Math.round(r.min);o.ecc=+(r.tMin-r.tStart).toFixed(2);o.con=+(r.tEnd-r.tMin).toFixed(2);o.vel=+(Math.abs(r.yMin-r.yEnd)*mPerPx/Math.max(.15,o.con)).toFixed(2);
+  if(cfg.first==='ecc'){o.depth=Math.round(r.min);o.ecc=+(r.drop??r.tMin-r.tStart).toFixed(2);o.con=+r.up.toFixed(2);o.vel=+(r.disp*mPerPx/Math.max(.15,o.con)).toFixed(2);
    if(mode==='squat'){if(r.min>110)add('depth','Scendi di più: cosce almeno parallele',20);if(r.torso>55)add('torso','Petto più alto, busto meno inclinato',15)}
    if(mode==='lunge'){if(r.min>115)add('depth','Scendi di più col ginocchio dietro',15);if(r.torso>35)add('torso','Busto più verticale',10)}
    if(mode==='squat'||mode==='lunge'){const kr=r.kneeR.length?Math.min(...r.kneeR):null;if(kr!=null&&kr<.8)add('valgo','Spingi le ginocchia in fuori',15)}
-   if(mode==='hinge'){if(r.min>120)add('depth','Porta le anche più indietro',15);if((r.kneeMin??180)<125)add('knee','Meno ginocchia, più anche',15)}
+   if(mode==='hinge'){if(r.min>120)add('depth','Porta le anche più indietro',15);if(sub!=='nk'&&(r.kneeMin??180)<125)add('knee','Meno ginocchia, più anche',15)}
    if(mode==='push'){if(r.min>100)add('depth','Petto più vicino a terra',15);if(r.line<155)add('hips','Corpo in linea come una tavola',15)}
-   if(o.ecc<.8)add('fast','Discesa più lenta e controllata (2 secondi)',10)}
-  else{o.depth=Math.round(r.max);o.con=+(r.tTop-r.tStart).toFixed(2);o.ecc=r.tEnd?+(r.tEnd-r.tTop).toFixed(2):null;o.vel=+(Math.abs(r.yStart-r.yTop)*mPerPx/Math.max(.15,o.con)).toFixed(2);
-   if(r.torso>15)add('lean','Glutei e addome attivi, non inarcare la schiena',15);if(r.asym>.06)add('asym','Spingi uguale con le due braccia',10);if(r.max<160)add('lock','Distendi del tutto le braccia in alto',10);if(o.ecc!=null&&o.ecc<.8)add('fast','Scendi più controllato',10)}
+   if(o.ecc<SLOW&&!coarse&&sub!=='sw')add('fast','Discesa più lenta e controllata (2 secondi)',10)}
+  else{o.depth=Math.round(r.max);o.con=+r.up.toFixed(2);o.ecc=r.drop!=null?+r.drop.toFixed(2):null;o.vel=+(r.disp*mPerPx/Math.max(.15,o.con)).toFixed(2);
+   if(r.torso>15)add('lean','Glutei e addome attivi, non inarcare la schiena',15);if(r.asym>.06)add('asym','Spingi uguale con le due braccia',10);if(r.max<160)add('lock','Distendi del tutto le braccia in alto',10);if(o.ecc!=null&&o.ecc<SLOW&&!coarse)add('fast','Scendi più controllato (2 secondi)',10)}
   if(o.vel>2.5)o.vel=null;o.score=Math.max(40,100-pen);return o});
+ return sumReps(out,ok.length,cfg)}
+function sumReps(out,seen,cfg){
  const vv=out.map(o=>o.vel).filter(x=>x!=null);const best=Math.max(0,...vv);const lastV=vv.at(-1)||0;const loss=best?Math.round((1-lastV/best)*100):0;
  const cnt={};out.forEach(o=>o.issues.forEach(x=>{cnt[x.k]=cnt[x.k]||{t:x.t,n:0};cnt[x.k].n++}));
- return{reps:out,seen:ok.length,loss:vv.length>=3?Math.max(0,loss):null,issues:Object.values(cnt).sort((a,b)=>b.n-a.n),score:out.length?Math.round(out.reduce((a,o)=>a+o.score,0)/out.length):null,lbl:cfg.lbl}}
+ return{reps:out,seen,loss:vv.length>=3?Math.max(0,loss):null,issues:Object.values(cnt).sort((a,b)=>b.n-a.n),score:out.length?Math.round(out.reduce((a,o)=>a+o.score,0)/out.length):null,lbl:cfg.lbl}}
+// video lunghi: meno di 6 fotogrammi al secondo non bastano per giudicare una discesa veloce
+const isCoarse=fr=>fr.length>1&&(fr.at(-1).t-fr[0].t)/(fr.length-1)>.17;
+// mediana di 3 e media pesata: toglie i salti senza ritardare il movimento
+function smooth(a){const n=a.length,at=(b,i)=>b[Math.max(0,Math.min(n-1,i))];const m=a.map((_,i)=>[at(a,i-1),a[i],at(a,i+1)].sort((x,y)=>x-y)[1]);return m.map((x,i)=>at(m,i-1)*.25+x*.5+at(m,i+1)*.25)}
+// punti di inversione alternati, ignorando le oscillazioni sotto R
+function pivots(b,R){const out=[];let hi=b[0],lo=b[0],dir=0;for(const q of b){if(q.h>hi.h)hi=q;if(q.h<lo.h)lo=q;
+  if(dir>=0&&q.h<hi.h-R){out.push({...hi,top:true});dir=-1;lo=q}else if(dir<=0&&q.h>lo.h+R){out.push({...lo,top:false});dir=1;hi=q}}
+ out.push(dir>=0?{...hi,top:true}:{...lo,top:false});return out}
+// Curl, rematore e trazioni: braccia distese, tirata, ritorno
+function pullReps(frames,mode,W,H,heightCm,sub){const cfg=VMODE[mode],coarse=isCoarse(frames);
+ // se lo scheletro salta o si capovolge i numeri sarebbero inventati: meglio non dare voti
+ const one=S=>{const ok=frames.filter(fr=>fr.p).map(fr=>({t:fr.t,...feats(fr.p,W,H,S)})).filter(f=>(mode==='pull'?f.visArms>.4&&Math.abs(f.torM)<70:f.visArm>.4));if(ok.length<8)return{ok,out:[]};
+  const raw=ok.map(f=>180-f[cfg.sig]),h=smooth(raw);const rough=raw.map((x,i)=>Math.abs(x-h[i])).sort((a,b)=>a-b)[raw.length*.75|0];if(ok.length<frames.length*.6||rough>9)return{ok,out:[],bad:true,rough};const B=ok.map((f,i)=>({t:f.t*1000,h:h[i],i}));
+  const med=a=>a.sort((x,y)=>x-y)[a.length>>1];const trunk=med(ok.map(f=>f.trunk))||1,mPx=heightCm/100*.288/trunk; // spalla-anca: circa il 28,8% dell'altezza
+  const pv=pivots(B,20);const mir=[...B].reverse().map(q=>({t:-q.t,h:q.h}));const out=[];
+  pv.forEach((q,k)=>{const lo=pv[k-1],nx=pv[k+1];if(!q.top||!lo||q.h<cfg.top||q.h-lo.h<cfg.min)return;if(!nx&&B.at(-1).t-q.t<200)return;const back=nx&&q.h-nx.h>=(q.h-lo.h)*.6;
+   const con=dropTime(mir,{t:-q.t,h:q.h},{t:-lo.t,h:lo.h});if(con==null||con<.2)return;if(mode==='pull'&&ok[lo.i].ry>-.25*trunk)return; // si parte appesi o con le braccia in alto
+   let ecc=back?dropTime(B,q,nx):null;if(ecc<.2)ecc=null;
+   const a=ok[lo.i],b=ok[q.i],R=ok.slice(lo.i,(back?nx.i:q.i)+1);const dist=mode==='pull'?Math.hypot(b.rx-a.rx,b.ry-a.ry):Math.hypot(b.wx-a.wx,b.wy-a.wy);
+   const o={n:out.length+1,issues:[],tStart:a.t,depth:Math.round(180-q.h),ecc:ecc!=null?+ecc.toFixed(2):null,con:+con.toFixed(2),vel:+(dist*mPx/Math.max(.15,con)).toFixed(2)};let pen=0;const add=(k2,t,pn)=>{o.issues.push({k:k2,t});pen+=pn};
+   const tt=R.map(f=>mode==='row'?f.torM:f.tor),sw=Math.max(...tt)-Math.min(...tt);
+   if(mode==='curl'){if(o.depth>70)add('depth','Chiudi di più il gomito in alto',15);if(Math.max(...R.map(f=>f.upArm))-a.upArm>35)add('elbow','Gomito fermo vicino al fianco',10);if(sw>15)add('swing','Niente slancio: busto fermo',15)}
+   if(mode==='row'){if(o.depth>100)add('depth','Tira di più: gomito oltre il busto, mano verso l’addome',15);if(sw>18&&sub!=='sup'&&sub!=='inv')add('swing','Busto fermo: tira con la schiena, non con lo slancio',15)}
+   if(mode==='pull'){if(Math.max(...R.map(f=>f.chin))<-.1)add('depth','Tira di più: mento sopra la sbarra, gomiti verso i fianchi',15);if(sw>22)add('swing','Niente slancio: busto fermo',10)}
+   if(lo.h>40)add('ext','Distendi di più le braccia prima di ripartire',10);
+   if(ecc!=null&&ecc<SLOW&&!coarse)add('fast','Discesa più lenta e controllata (2 secondi)',10);
+   if(o.vel>2.5)o.vel=null;o.score=Math.max(40,100-pen);out.push(o)});
+  return{ok,out,S,v:ok.reduce((t,f)=>t+f.visArm,0)}};
+ const A=SIDES.map(one);const best=mode==='pull'?A[0]:A[0].out.length!==A[1].out.length?A[A[0].out.length>A[1].out.length?0:1]:A[(A[0].v||0)>=(A[1].v||0)?0:1];
+ const seen=Math.max(A[0].ok.length,A[1].ok.length);if(seen<8||A.every(a=>a.bad||a.ok.length<8))return{reps:[],seen,issues:[],bad:seen>=8};
+ return{...sumReps(best.out,seen,cfg),S:best.S}}
 export const rirFromLoss=l=>l==null?null:l<10?'4 o più':l<20?'circa 3':l<30?'circa 2':l<40?'circa 1':'0, cedimento vicino';
 export function drawPose(ctx,p,W,H){if(!p)return;ctx.lineWidth=Math.max(3,W/160);ctx.strokeStyle='rgba(95,211,196,.95)';ctx.fillStyle='#fff';
  for(const [a,b] of EDGES){if(p[a].visibility<.4||p[b].visibility<.4)continue;ctx.beginPath();ctx.moveTo(p[a].x*W,p[a].y*H);ctx.lineTo(p[b].x*W,p[b].y*H);ctx.stroke()}
  for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,ctx.lineWidth*1.3,0,7);ctx.fill()}}
 export async function openVideoAnalysis({file,mode='squat',heightCm=175,name,onSave}={}){
- const root=document.createElement('div');root.id='live';root.className='va';root.innerHTML=`<div class="lv-top"><select id="vaMode" aria-label="Esercizio">${VIDEO_MODES.map(k=>`<option value="${k}" ${k===mode?'selected':''}>${MODES[k].n}</option>`).join('')}</select><button id="vaClose" class="lv-b">Chiudi</button></div>
+ const [mode0,sub0='']=String(mode||'').split(':');mode=VMODE[mode0]?mode0:null;const nm=()=>mode===mode0&&name||MODES[mode].n;
+ const root=document.createElement('div');root.id='live';root.className='va';root.innerHTML=`<div class="lv-top"><select id="vaMode" aria-label="Esercizio">${mode?'':'<option value="" selected disabled>Scegli il movimento</option>'}${VIDEO_MODES.map(k=>`<option value="${k}" ${k===mode?'selected':''}>${MODES[k].n}</option>`).join('')}</select><button id="vaClose" class="lv-b">Chiudi</button></div>
  <div class="va-body"><div class="va-prog" id="vaProg"><div class="orb think"></div><p id="vaPT">Preparo Valerio…</p><div class="va-bar"><i id="vaPB"></i></div><p class="va-small">Il video resta sul telefono.</p></div><div id="vaOut" hidden></div></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';const $=s=>root.querySelector(s);let stop=false,raf=0,res=null;
  const close=()=>{stop=true;cancelAnimationFrame(raf);if(res?.url)URL.revokeObjectURL(res.url);root.remove();document.body.style.overflow=''};$('#vaClose').onclick=close;
  const run=async m=>{mode=m;$('#vaProg').hidden=false;$('#vaOut').hidden=true;cancelAnimationFrame(raf);
-  try{res=await analyzeVideo(file,{mode,heightCm,onProgress:(t,f)=>{if(stop)return;$('#vaPT').textContent=t;$('#vaPB').style.width=Math.round((f||0)*100)+'%'}})}catch(e){$('#vaPT').textContent=e.message==='video'?'Non riesco a leggere questo video. Prova un MP4 più corto.':'Non riesco a caricare il modello: serve la connessione la prima volta.';return}
+  try{res=await analyzeVideo(file,{mode,sub:mode===mode0?sub0:'',heightCm,onProgress:(t,f)=>{if(stop)return;$('#vaPT').textContent=t;$('#vaPB').style.width=Math.round((f||0)*100)+'%'}})}catch(e){$('#vaPT').textContent=e.message==='video'?'Non riesco a leggere questo video. Prova un MP4 più corto.':'Non riesco a caricare il modello: serve la connessione la prima volta.';return}
   if(stop)return;show()};
  const show=()=>{const R=res;$('#vaProg').hidden=true;const o=$('#vaOut');o.hidden=false;
-  if(!R.reps.length){o.innerHTML=`<div class="va-card"><h3>Non ho trovato ripetizioni</h3><p>${R.seen<8?'Non ti vedo abbastanza nel video: serve il corpo intero, di lato, ben illuminato.':'Ti vedo, ma non riconosco ripetizioni di '+MODES[mode].n.toLowerCase()+'. Controlla di aver scelto l’esercizio giusto in alto.'}</p></div>`;return}
+  if(!R.reps.length){o.innerHTML=`<div class="va-card"><h3>Non ho trovato ripetizioni</h3><p>${R.seen<8||R.bad?'Non ti vedo abbastanza nel video: mi servono '+(VMODE[mode].pull?NEED[mode].lbl:'il corpo intero, di lato')+', con una buona luce e il telefono dritto e fermo.':'Ti vedo, ma non riconosco ripetizioni di '+MODES[mode].n.toLowerCase()+'. Controlla di aver scelto l’esercizio giusto in alto.'}</p></div>`;return}
   const avg=k=>{const a=R.reps.map(r=>r[k]).filter(x=>x!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
   o.innerHTML=`<div class="va-stage" style="aspect-ratio:${R.W}/${R.H};width:min(100%,calc(62vh*${R.W}/${R.H}));margin-left:auto;margin-right:auto"><video id="vaV" src="${R.url}" playsinline muted controls loop></video><canvas id="vaC"></canvas><div class="va-hud"><span id="vaRep"></span><span id="vaAng"></span></div></div>
-  <div class="va-card va-head"><div class="va-score" style="--p:${R.score}%"><b>${R.score}</b><small>/100</small></div><div><h3>${esc2(name||MODES[mode].n)}</h3><p>${R.reps.length} ripetizioni · velocità media ${avg('vel')!=null?avg('vel').toFixed(2):'–'} m/s${R.loss!=null?` · perdita di velocità ${R.loss}%`:''}</p>${R.loss!=null?`<p class="va-small">Ripetizioni ancora in riserva, stima dalla velocità: ${rirFromLoss(R.loss)}.</p>`:''}</div></div>
-  <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${R.lbl}</th><th>Discesa</th><th>Salita</th><th>m/s</th><th>Punti</th></tr>${R.reps.map(r=>`<tr data-rep="${r.n}"><td>${r.n}</td><td>${r.depth}°</td><td>${r.ecc!=null?r.ecc+' s':'–'}</td><td>${r.con} s</td><td>${r.vel??'–'}</td><td><b class="${r.score>=85?'g':r.score>=70?'y':'r'}">${r.score}</b></td></tr>`).join('')}</table><p class="va-small">Tocca una riga per rivederla. Velocità stimata dalla tua altezza: è indicativa, non da strumento.</p></div>
+  <div class="va-card va-head"><div class="va-score" style="--p:${R.score}%"><b>${R.score}</b><small>/100</small></div><div><h3>${esc2(nm())}</h3><p>${R.reps.length} ripetizioni · velocità media ${avg('vel')!=null?avg('vel').toFixed(2):'–'} m/s${R.loss!=null?` · perdita di velocità ${R.loss}%`:''}</p>${R.loss!=null?`<p class="va-small">Ripetizioni ancora in riserva, stima dalla velocità: ${rirFromLoss(R.loss)}.</p>`:''}</div></div>
+  <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${R.lbl}</th><th>Discesa</th><th>Salita</th><th>m/s</th><th>Punti</th></tr>${R.reps.map(r=>`<tr data-rep="${r.n}"><td>${r.n}</td><td>${r.depth}°</td><td>${r.ecc!=null?`<span class="${eccCls(r.ecc)}">${r.ecc} s</span>`:'–'}</td><td>${r.con} s</td><td>${r.vel??'–'}</td><td><b class="${r.score>=85?'g':r.score>=70?'y':'r'}">${r.score}</b></td></tr>`).join('')}</table><p class="va-small">Tocca una riga per rivederla. Discesa: verde da 1,5 s, rossa se troppo veloce.${isCoarse(R.frames)?' Il video è lungo: i tempi sono approssimati, per misurarli bene carica una sola serie.':''} Velocità stimata dalla tua altezza: è indicativa, non da strumento.</p></div>
   <div class="va-card"><h3>Correzioni di Valerio</h3>${R.issues.length?`<ul>${R.issues.map(x=>`<li><b>${esc2(x.t)}</b> <span class="va-small">(${x.n} su ${R.reps.length})</span></li>`).join('')}</ul>`:'<p>Esecuzione costante: nessun errore ricorrente nelle ripetizioni che ho visto.</p>'}</div>
   <div class="lv-bot" style="position:static;padding:4px 0 30px"><button id="vaSave" class="lv-b lv-pri">Salva nei controlli</button></div>`;
   const v=$('#vaV'),c=$('#vaC'),ctx=c.getContext('2d');c.width=R.W;c.height=R.H;
   const idx=t=>{let lo=0,hi=R.frames.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(R.frames[m].t<=t)lo=m;else hi=m-1}return lo};
   const tick=()=>{if(stop)return;raf=requestAnimationFrame(tick);const i=idx(v.currentTime);const fr=R.frames[i];ctx.clearRect(0,0,R.W,R.H);drawPose(ctx,fr?.p,R.W,R.H);
-   if(fr?.p){const f=feats(fr.p,R.W,R.H);$('#vaAng').textContent=R.lbl+' '+Math.round(f[VMODE[mode].sig])+'°'}const k=R.reps.filter(r=>r.tStart<=v.currentTime).length;$('#vaRep').textContent='Ripetizione '+k+' di '+R.reps.length};
+   if(fr?.p){const f=feats(fr.p,R.W,R.H,R.S);$('#vaAng').textContent=R.lbl+' '+Math.round(f[VMODE[mode].sig])+'°'}const k=R.reps.filter(r=>r.tStart<=v.currentTime).length;$('#vaRep').textContent='Ripetizione '+k+' di '+R.reps.length};
   v.play().catch(()=>{});raf=requestAnimationFrame(tick);
   root.querySelectorAll('[data-rep]').forEach(tr=>tr.onclick=()=>{const r=R.reps[+tr.dataset.rep-1];if(r.tStart!=null){v.currentTime=r.tStart;v.play().catch(()=>{})}});
-  $('#vaSave').onclick=()=>{onSave?.({mode,name:name||MODES[mode].n,score:R.score,reps:R.reps.map(({n,depth,ecc,con,vel,score})=>({n,depth,ecc,con,vel,score})),loss:R.loss,issues:R.issues});$('#vaSave').textContent='Salvato';$('#vaSave').disabled=true}};
- $('#vaMode').onchange=e=>run(e.target.value);run(mode)}
+  $('#vaSave').onclick=()=>{onSave?.({mode,same:mode===mode0,name:nm(),score:R.score,reps:R.reps.map(({n,depth,ecc,con,vel,score})=>({n,depth,ecc,con,vel,score})),loss:R.loss,issues:R.issues});$('#vaSave').textContent='Salvato';$('#vaSave').disabled=true}};
+ $('#vaMode').onchange=e=>run(e.target.value);if(mode)run(mode);else{$('#vaProg').hidden=true;$('#vaOut').hidden=false;$('#vaOut').innerHTML=`<div class="va-card"><h3>Questo esercizio nei video non lo valuto ancora</h3><p>${name?`Per ${esc2(name)} non ho ancora le misure giuste`:'Non ho ancora le misure giuste'}, e un voto a caso non ti serve. Se il movimento è uno di quelli della lista in alto, sceglilo e guardo il video.</p></div>`}}
 const esc2=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // ================= Valutazione dalla fotocamera (test funzionali e postura) =================
