@@ -9,3 +9,4 @@ Non è un dispositivo medico e non sostituisce un professionista sanitario.
 
 ## Crediti
 - Mappa dei muscoli: poligoni da [react-body-highlighter](https://github.com/giavinh79/react-body-highlighter) (licenza MIT, © 2020 GV79).
+- Lettura dell'esportazione di Health Connect: [sql.js](https://github.com/sql-js/sql.js) (licenza MIT, in `vendor/sql/`).

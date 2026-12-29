@@ -244,7 +244,7 @@ body.focus header.top,body.focus nav.tabs{display:none}body.focus main{padding-b
 <div class="timer" id="timer"><span id="tmTxt">1:30</span><button id="tmSub" type="button">−15s</button><button id="tmAdd" type="button">+30s</button><button id="tmStop" type="button">Stop</button></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script>const APPV='38',APPN='1.'+APPV;
+<script>const APPV='39',APPN='1.'+APPV;
 {
 /* ================= ESERCIZI DI FORZA ================= */
 const EQN={palestra:'Palestra',manubri:'Manubri',kettlebell:'Kettlebell',elastici:'Elastici',sbarra:'Sbarra per trazioni',corpo:'Corpo libero'};
@@ -443,7 +443,7 @@ const WD=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
 
 /* ================= STATO ================= */
 const KEY='radice-v1';
-const blank=()=>({v:2,draft:null,adraft:null,profile:null,assess:[],plan:null,sessions:[],checkins:[],body:[],bia:[],checks:[],active:null,food:{},myFoods:[],meals:[],mplan:null,upd:0});
+const blank=()=>({v:2,draft:null,adraft:null,profile:null,assess:[],plan:null,sessions:[],checkins:[],body:[],bia:[],checks:[],active:null,food:{},myFoods:[],meals:[],mplan:null,watch:null,upd:0});
 let S;
 try{S={...blank(),...(JSON.parse(localStorage.getItem(KEY))||{})}}catch(e){S=blank()}
 if(window.claude?.hot?.data?.S)S=window.claude.hot.data.S;
@@ -463,7 +463,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* --- cloud privato (solo dentro Claude) --- */
 const dbq={};
 async function dbPut(id,obj){if(!DB)return;if(dbq[id])return void(dbq[id].next=obj);dbq[id]={};try{await DB.collection('data/users/'+UID).doc(id).set(JSON.parse(JSON.stringify(obj)))}catch(e){}const n=dbq[id].next;delete dbq[id];if(n)dbPut(id,n)}
-const CORE=['profile','assess','plan','body','bia','checks','active','draft','adraft','food','myFoods','meals','mplan'];
+const CORE=['profile','assess','plan','body','bia','checks','active','draft','adraft','food','myFoods','meals','mplan','watch'];
 function syncCore(){const o={upd:S.upd};for(const k of CORE)o[k]=S[k];dbPut('core',o)}
 function save(kind,item){persist();if(!DB)return;if(kind)dbPut(item.id,{kind,...item});else syncCore()}
 (async()=>{const c=window.claude;if(!c?.use)return;
@@ -521,7 +521,7 @@ function rebuild(advance){const P=S.plan;const b=(P?.block||0)+(advance?1:0);con
 function weekNo(){if(!S.plan)return 1;const w=Math.floor((pd(today())-pd(S.plan.start))/864e5/7);return w%S.plan.meso+1}
 const isDeload=()=>S.plan&&weekNo()===S.plan.meso;
 function dayFor(ds){if(!S.plan)return null;const k=S.plan.sched[pd(ds).getDay()];return k?S.plan.tpls[k]:null}
-function readiness(c){if(!c)return null;const sl=Math.min(1,Math.max(0,(c.sleepH-4)/4));let s=Math.round((sl*1.2+(c.sleepQ-1)/4+(c.energy-1)/4+(c.doms-1)/4+(c.stress-1)/4)/5.2*100);if(c.pain>=4)s=Math.min(s,49);return s}
+function readiness(c){if(!c)return null;const sl=Math.min(1,Math.max(0,(c.sleepH-4)/4));let s=Math.round((sl*1.2+(c.sleepQ-1)/4+(c.energy-1)/4+(c.doms-1)/4+(c.stress-1)/4)/5.2*100);s=Math.max(0,s-watchAdj(c.date).cut);if(c.pain>=4)s=Math.min(s,49);return s}
 function zone(s){if(s==null)return null;return s>=70?{k:'verde',t:'Pronto: piano completo',c:'var(--ok)'}:s>=50?{k:'giallo',t:'Moderato: una serie in meno, RIR +1',c:'var(--warn)'}:{k:'rosso',t:'Recupero: oggi solo pratica interna',c:'var(--bad)'}}
 const todayCheck=()=>S.checkins.find(c=>c.date===today());
 const e1rm=(kg,r)=>kg*(1+r/30);
@@ -542,7 +542,7 @@ Obiettivo: ${GOALS[p.goal]||'-'}. Livello: ${LEVELS[p.livello]||'-'}. Allenament
 Dolori/zone: ${(p.dolori||[]).map(z=>ZONES[z]).join(', ')||'nessuno'}. Patologie/note: ${p.patologie||'nessuna'}. Screening PAR-Q con sì: ${(p.parq||[]).length}.
 ${b?`BIA del ${b.date}: `+BIAF.filter(f=>b[f[0]]!=null).map(f=>f[1]+' '+b[f[0]]+' '+f[2]).join(', '):'Nessuna BIA.'}
 ${n?`Nutrizione stimata: ${n.kcal} kcal, proteine ${n.prot} g.`:''}
-Prontezza oggi: ${readiness(todayCheck())??'non registrata'}. Blocco ${blkNo(S.plan)} (${blockName(S.plan)||"-"}), settimana ${weekNo()} di 5${isDeload()?' (scarico)':''}. Settimane consecutive di allenamento: ${streak()}.
+Prontezza oggi: ${readiness(todayCheck())??'non registrata'}. Blocco ${blkNo(S.plan)} (${blockName(S.plan)||"-"}), settimana ${weekNo()} di 5${isDeload()?' (scarico)':''}. Settimane consecutive di allenamento: ${streak()}.${night()?` Orologio, ultima notte: sonno ${hm(night().h)}${night().hrv!=null?', HRV '+night().hrv+' ms':''}${night().rhr!=null?', battito a riposo '+night().rhr:''}.`:''}
 Priorità dalla valutazione: ${(S.plan?.prio||[]).map(z=>AREAS[z]).join(', ')||'-'}.
 Ultime sessioni:\n${L||'nessuna'}`}
 const VALERIO=`Sei Valerio, il coach dentro l'app Radice. Parli italiano, dai del tu, tono caldo, diretto e concreto, frasi brevi, niente emoji. Unisci forza in palestra, sguardo da osteopata (respiro, postura, catene miofasciali come mappa per scegliere gli esercizi) e pratiche orientali (qigong, tai chi, yoga, respirazione). Basati sulle evidenze: proteine 1,6-2,2 g/kg, sonno 7-9 ore, volume e vicinanza al cedimento guidano l'ipertrofia, doppia progressione. Non fai diagnosi e non prescrivi farmaci: davanti a dolore acuto, formicolii, sintomi cardiaci o segnali d'allarme rimandi a un medico o fisioterapista. Rispondi in massimo 120 parole salvo richiesta.`;
@@ -600,11 +600,11 @@ function vOggi(){const p=S.profile;const c=todayCheck();const sc=readiness(c);co
  <button class="glass card valerio" id="vTip" style="width:100%;text-align:left;color:var(--ink);align-items:center"><span class="orb sm"></span><span>${esc(motivate())}</span></button>`}
 const MOODS={1:{sleepH:6.5,sleepQ:3,energy:2,doms:4,stress:3,pain:0},2:{sleepH:7.5,sleepQ:4,energy:4,doms:4,stress:4,pain:0},3:{sleepH:8,sleepQ:5,energy:5,doms:5,stress:4,pain:0}};
 after.oggi=()=>{$('#oClose')?.addEventListener('click',closeSession);$('#goDiario')?.addEventListener('click',()=>{foodDay=null});$('#nextBlk')?.addEventListener('click',()=>{rebuild(true);toast('Nuovo blocco: '+blockName(S.plan));location.hash='#piano'});$('#addBia2')?.addEventListener('click',()=>biaForm());$('#doCheck')?.addEventListener('click',checkIn);$('#vTip')?.addEventListener('click',()=>openValerio());$('#oSkip')?.addEventListener('click',skipAssess);
- document.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{const v=b.dataset.mood;const x={id:'c_'+today(),date:today(),...MOODS[v],mood:v,upd:Date.now()};x.score=readiness(x);const i=S.checkins.findIndex(c=>c.date===x.date);i<0?S.checkins.push(x):S.checkins[i]=x;save('checkin',x);route()})};
+ document.querySelectorAll('[data-mood]').forEach(b=>b.onclick=()=>{const v=b.dataset.mood;const x={id:'c_'+today(),date:today(),...MOODS[v],...(night()?{sleepH:nightH()}:{}),mood:v,upd:Date.now()};x.score=readiness(x);const i=S.checkins.findIndex(c=>c.date===x.date);i<0?S.checkins.push(x):S.checkins[i]=x;save('checkin',x);route()})};
 
-function checkIn(){const c=todayCheck()||{sleepH:7,sleepQ:3,energy:3,doms:4,stress:3,pain:0};
+function checkIn(){const c=todayCheck()||{sleepH:night()?nightH():7,sleepQ:3,energy:3,doms:4,stress:3,pain:0};
  const sl=(id,l,min,max,st,v,h)=>`<label for="${id}">${l}</label><div class="slider"><input type="range" id="${id}" min="${min}" max="${max}" step="${st}" value="${v}"><output id="${id}o">${v}</output></div>${h?`<div class="hint">${h}</div>`:''}`;
- modal(`<h2>Check-in di prontezza</h2>${sl('ciH','Ore di sonno',3,10,.5,c.sleepH)}${sl('ciQ','Qualità del sonno',1,5,1,c.sleepQ,'1 pessima, 5 ottima')}${sl('ciE','Energia',1,5,1,c.energy,'1 a terra, 5 carico')}${sl('ciD','Indolenzimento muscolare',1,5,1,c.doms,'1 molto indolenzito, 5 nessuno')}${sl('ciS','Stress',1,5,1,c.stress,'1 molto stressato, 5 calmo')}${sl('ciP','Dolore articolare o alla schiena',0,10,1,c.pain,'0 nessuno, 10 massimo')}
+ modal(`<h2>Check-in di prontezza</h2>${sl('ciH','Ore di sonno',3,10,.5,c.sleepH,night()?'Dall’orologio: '+hm(night().h):'')}${sl('ciQ','Qualità del sonno',1,5,1,c.sleepQ,'1 pessima, 5 ottima')}${sl('ciE','Energia',1,5,1,c.energy,'1 a terra, 5 carico')}${sl('ciD','Indolenzimento muscolare',1,5,1,c.doms,'1 molto indolenzito, 5 nessuno')}${sl('ciS','Stress',1,5,1,c.stress,'1 molto stressato, 5 calmo')}${sl('ciP','Dolore articolare o alla schiena',0,10,1,c.pain,'0 nessuno, 10 massimo')}
  <label for="ciW">Peso corporeo di oggi (facoltativo, kg)</label><input id="ciW" inputmode="decimal" value="${esc(S.body.find(b=>b.date===today())?.kg||'')}">
  <div class="row" style="margin-top:16px"><button class="btn pri" id="ciSave">Salva</button><button class="btn" data-close>Annulla</button></div>`);
  document.querySelectorAll('.sheet input[type=range]').forEach(i=>i.addEventListener('input',()=>$('#'+i.id+'o').textContent=i.value));
@@ -622,8 +622,8 @@ function startSession(key){if(S.active){toast('Hai già una sessione aperta');lo
 
 function sSteps(a){return[...(a.open.length?['open']:[]),...a.ex.map((_,i)=>i),...(a.close.length?['close']:[]),'end']}
 function finishSession(){const a=S.active;if(!a)return;const min=Math.max(1,Math.round((Date.now()-a.ts)/60000));const intMin=[...a.open,...a.close].filter(o=>o.d).reduce((t,o)=>t+IN[o.i].m,0);const internal=!a.ex.length;
-  const s={id:'s_'+a.ts,ts:a.ts,date:a.date,key:a.key,name:a.name,ready:a.ready,mode:a.mode,min,intMin:internal?Math.max(intMin,min):Math.min(intMin,min),extMin:internal?0:Math.max(0,min-intMin),rpe:num(a.rpe),pain:a.pain===''||a.pain==null?null:num(a.pain),note:a.note||'',open:a.open,close:a.close,ex:a.ex.map(e=>({id:e.id,name:e.name,r:e.r,rir:e.rir,sets:e.sets})),upd:Date.now()};
-  S.sessions.push(s);S.active=null;save('session',s);save();stopRest();toast('Allenamento salvato. Bravo.');closeModal();location.hash='#progressi'}
+  const s={id:'s_'+a.ts,ts:a.ts,date:a.date,key:a.key,name:a.name,ready:a.ready,mode:a.mode,min,intMin:internal?Math.max(intMin,min):Math.min(intMin,min),extMin:internal?0:Math.max(0,min-intMin),rpe:num(a.rpe),pain:a.pain===''||a.pain==null?null:num(a.pain),note:a.note||'',hr:a.hr?.n>=5?{avg:Math.round(a.hr.sum/a.hr.n),max:a.hr.max,src:'live'}:null,open:a.open,close:a.close,ex:a.ex.map(e=>({id:e.id,name:e.name,r:e.r,rir:e.rir,sets:e.sets})),upd:Date.now()};
+  S.sessions.push(s);S.active=null;hrOff();save('session',s);save();stopRest();toast('Allenamento salvato. Bravo.');closeModal();location.hash='#progressi'}
 function sessProgress(a){const sets=a.ex.flatMap(e=>e.sets);const pr=[...a.open,...a.close];return{done:sets.filter(s=>s.done).length,tot:sets.length,pd:pr.filter(o=>o.d).length,pt:pr.length}}
 function closeSession(){const a=S.active;if(!a)return;const p=sessProgress(a);const full=p.done===p.tot&&p.pd===p.pt;
  if(full){if(location.hash!=='#sessione'){finishSession();return}a.step=sSteps(a).length-1;save();closeModal();route();return}
@@ -646,7 +646,7 @@ function vSessione(){const a=S.active;if(!a)return `<div class="glass card"><h1>
  <div class="acts"><button class="btn" data-cue="${i}">Tecnica</button><button class="btn" data-film="${e.id}"><span class="orb sm" style="width:20px;height:20px"></span>Valerio guarda</button><button class="btn i" data-more="${i}" aria-label="Altre azioni"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>`}
  next=cur==='end'?'Salva allenamento':st[k+1]==='end'?'Fine allenamento':st[k+1]==='close'?'Vai alla chiusura':'Avanti: '+nm(st[k+1]);
  return `<div class="sbar"><button class="btn i" id="sQuit" aria-label="Esci dall’allenamento" style="width:46px;height:46px;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><b>${esc(a.name)}</b><span class="ct">${k+1}/${st.length}</span>${cur==='end'?'':'<button class="btn sm" id="sClose">Chiudi</button>'}</div>
- <div class="dots">${st.map((_,j)=>`<i class="${j<k?'d':j===k?'c':''}"></i>`).join('')}</div>${body}
+ <div class="dots">${st.map((_,j)=>`<i class="${j<k?'d':j===k?'c':''}"></i>`).join('')}</div>${hrRow()}${body}
  <div class="cta">${k>0?'<button class="btn i" id="sPrev" aria-label="Indietro" style="width:58px;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>':''}<button class="btn pri" id="${cur==='end'?'sEnd':'sNext'}">${esc(next)}</button></div>`}
 function guarda(id,cb){if(!id)return exLib({title:'Cosa ti faccio guardare?',pick:x=>guarda(x,cb)});const ex=EX.find(x=>x.id===id);const lm=LMODE[id];const vm=VIDEOM.includes(String(lm).split(':')[0]);
  modal(`<h2>Valerio guarda: ${esc(ex?.n||'')}</h2><p class="hint">Resti qui: quando chiudi torni dove eri.</p>
@@ -680,7 +680,7 @@ function recRow(c){return `<details class="glass" style="margin:8px 0;padding:10
 function sessDetail(id){const s=S.sessions.find(x=>x.id===id);if(!s)return;const ex=(s.ex||[]).map(e=>({e,d:e.sets.filter(x=>x.done)})).filter(x=>x.d.length);
  const vol=ex.reduce((t,x)=>t+x.d.reduce((u,y)=>u+(num(y.kg)||0)*(num(y.reps)||0),0),0);const pr=[...(s.open||[]),...(s.close||[])].filter(o=>o.d&&IN[o.i]);const R=recsOf(s);
  modal(`<h2>${esc(s.name)}</h2><p class="hint" style="margin-top:-6px">${esc(fmtD(s.date))}${s.ts?' · ore '+new Date(s.ts).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):''}</p>
- <div class="tiles" style="margin:4px 0 10px"><div class="glass tile"><div class="l">Durata</div><div class="v">${s.min}<small> min</small></div></div><div class="glass tile"><div class="l">Calorie stimate</div><div class="v">~${sessKcal(s)}<small> kcal</small></div></div><div class="glass tile"><div class="l">Fatica</div><div class="v">${s.rpe??'–'}<small>/10</small></div></div>${vol?`<div class="glass tile"><div class="l">Chili sollevati</div><div class="v">${Math.round(vol).toLocaleString('it-IT')}<small> kg</small></div></div>`:''}</div>
+ <div class="tiles" style="margin:4px 0 10px"><div class="glass tile"><div class="l">Durata</div><div class="v">${s.min}<small> min</small></div></div><div class="glass tile"><div class="l">Calorie stimate</div><div class="v">~${sessKcal(s)}<small> kcal</small></div></div><div class="glass tile"><div class="l">Fatica</div><div class="v">${s.rpe??'–'}<small>/10</small></div></div>${s.hr?`<div class="glass tile"><div class="l">Battito medio</div><div class="v">${esc(s.hr.avg)}<small> bpm · max ${esc(s.hr.max)}</small></div></div>`:''}${vol?`<div class="glass tile"><div class="l">Chili sollevati</div><div class="v">${Math.round(vol).toLocaleString('it-IT')}<small> kg</small></div></div>`:''}</div>
  ${ex.length?`<h3>Esercizi</h3><table class="sd-t">${ex.map(x=>`<tr><td><button class="lnk" data-sx="${esc(x.e.id)}" style="background:none;border:0;color:inherit;padding:0;text-align:left;font:inherit;text-decoration:underline dotted">${esc(x.e.name)}</button></td><td>${x.d.map(y=>(num(y.kg)!=null?esc(y.kg)+'×':'')+esc(y.reps||'–')).join(' · ')}</td></tr>`).join('')}</table>`:''}
  ${pr.length?`<h3>Pratiche</h3><p>${pr.map(o=>esc(IN[o.i].n)).join(', ')}</p>`:''}
  ${R.length?`<h3>Registrazioni di Valerio</h3>${R.map(({c})=>recRow(c)).join('')}`:''}
@@ -693,7 +693,7 @@ function recsAll(){const L=[...S.checks].reverse();modal(`<h2>Registrazioni di V
 function sessAll(){const L=[...S.sessions].reverse();modal(`<h2>Tutti gli allenamenti</h2>${L.map(s=>sessRow(s)).join('')}<div class="row" style="margin-top:12px"><button class="btn" data-close>Chiudi</button></div>`);document.querySelectorAll('#sheet [data-sd]').forEach(b=>b.onclick=()=>sessDetail(b.dataset.sd))}
 function sessRow(s){const n=recsOf(s).length;return `<button class="lrow" data-sd="${esc(s.id)}"><span>${esc(s.name)}<span class="hint">${esc(fmtD(s.date))} · ${s.min} min · ~${sessKcal(s)} kcal${s.rpe!=null?' · fatica '+s.rpe:''}${n?' · 🎥 '+n:''}</span></span></button>`}
 function filmCb(i){return r=>{const a=S.active;if(!a||!r.reps)return;const s=a.ex[i]?.sets.find(x=>!x.done);if(s){s.reps=String(r.reps);s.done=true;save();route();rest(restFor(a.ex[i]))}}}
-after.sessione=()=>{const a=S.active;if(!a)return;const st=sSteps(a);
+after.sessione=()=>{const a=S.active;if(!a)return;$('#hrGo')?.addEventListener('click',hrOn);const st=sSteps(a);
  const go=d=>{a.step=Math.max(0,Math.min(st.length-1,(a.step||0)+d));save();route()};
  $('#sNext')?.addEventListener('click',()=>go(1));$('#sPrev')?.addEventListener('click',()=>go(-1));
  document.querySelectorAll('[data-exs]').forEach(b=>b.onclick=()=>exSheet(b.dataset.exs));
@@ -1433,6 +1433,7 @@ function vProg(){const weeks=[...Array(8)].map((_,i)=>{const [s,e]=weekRange(7-i
  <div class="glass card"><h3>Volume settimanale</h3><p class="hint" style="margin:0">Chili sollevati in totale, ultime 8 settimane.</p><svg class="line" id="c5" role="img" aria-label="Volume settimanale"></svg></div>`,
  corpo:`<div class="glass card"><h3>Valutazione e postura</h3><p class="hint" style="margin-top:0">${lastAssess()?'Test del '+esc(fmtD(lastAssess().date)):'Test non ancora fatti'}${lastPost()?' · postura del '+esc(fmtD(lastPost().date)):''}. Rifalli per vedere se sei migliorato.</p><div class="row"><button class="btn sm pri" id="pRedo">Rifai i test</button><button class="btn sm" id="pPost">${lastPost()?'Ricontrolla la postura':'Controlla la postura'}</button></div></div>
  <div class="glass card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Composizione corporea</h3><button class="btn sm pri" id="addBia">Aggiungi BIA</button></div>${biaCards?`<div class="kpis">${biaCards}</div>`:'<p class="hint">Facoltativa: aggiungi una bioimpedenza, anche da screenshot.</p>'}</div>
+ ${watchCard()}
  <div class="glass card"><h3>Peso corporeo</h3><svg class="line" id="c2" role="img" aria-label="Andamento peso"></svg></div>
  ${S.bia.length?`<div class="glass card"><h3>Grasso corporeo (BIA)</h3><svg class="line" id="c3" role="img" aria-label="Andamento grasso corporeo"></svg></div><div class="glass card"><h3>Massa muscolare scheletrica</h3><svg class="line" id="c4" role="img" aria-label="Andamento massa muscolare"></svg></div>`:''}`,
  cibo:`<div class="glass card"><h3>Calorie, ultimi 14 giorni</h3><svg class="line" id="c6" role="img" aria-label="Calorie giornaliere"></svg></div><div class="glass card"><h3>Proteine, ultimi 14 giorni</h3><svg class="line" id="c7" role="img" aria-label="Proteine giornaliere"></svg></div>`,
@@ -1445,10 +1446,60 @@ after.progressi=()=>{const pts=[];if(progEx)for(const s of S.sessions){const e=s
  chart($('#c1'),pts,{unit:'kg'});const bw=[...S.body.map(b=>({d:b.date,y:b.kg}))];for(const b of S.bia)if(b.peso&&!bw.some(x=>x.d===b.date))bw.push({d:b.date,y:b.peso});chart($('#c2'),bw.sort((a,b)=>a.d<b.d?-1:1),{unit:'kg'});
  const bs=S.bia.slice().sort((a,b)=>a.date<b.date?-1:1);chart($('#c3'),bs.filter(b=>b.grasso!=null).map(b=>({d:b.date,y:b.grasso})),{unit:'%',color:'#ff7a3d'});chart($('#c4'),bs.filter(b=>b.smm!=null).map(b=>({d:b.date,y:b.smm})),{unit:'kg',color:'#5fd3c4'});
  chart($('#c5'),weeklyVolume(),{type:'bar',unit:'kg',color:'#ff7a3d',fmt:v=>v>=1000?r1(v/1000)+' t':String(Math.round(v)),xl:p=>p.s.getDate()+'/'+(p.s.getMonth()+1),empty:'Compare dopo le prime sessioni con i pesi.'});
+ watchCharts();
  const nu=nutri(S.profile||{});const dd=lastDays(14);chart($('#c6'),dd.map(d=>({d,y:Math.round(foodTot(d).k)})),{type:'bar',unit:'kcal',color:'#ff7a3d',target:nu?.kcal,fmt:v=>String(Math.round(v)),xl:p=>{const x=pd(p.d);return x.getDate()+'/'+(x.getMonth()+1)},empty:'Compila il diario alimentare per vedere l’andamento.'});
  chart($('#c7'),dd.map(d=>({d,y:Math.round(foodTot(d).p)})),{type:'bar',unit:'g',color:'#5fd3c4',target:nu?.prot,fmt:v=>String(Math.round(v)),xl:p=>{const x=pd(p.d);return x.getDate()+'/'+(x.getMonth()+1)},empty:'Compila il diario alimentare per vedere l’andamento.'});
  $('#pEx')?.addEventListener('change',e=>{progEx=e.target.value;route()});$('#addBia')?.addEventListener('click',()=>biaForm());document.querySelectorAll('[data-gt]').forEach(b=>b.onclick=()=>{progTab=b.dataset.gt;route()});
  document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>sessDetail(b.dataset.sd));$('#pAll')?.addEventListener('click',sessAll);$('#pRedo')?.addEventListener('click',()=>{aRedo=true;aStep=0;location.hash='#valuta'});$('#pPost')?.addEventListener('click',()=>{if(LIVE)postCam();else{aRedo=false;location.hash='#valuta'}});$('#pRec')?.addEventListener('click',recsAll)};
+
+/* ---------- OROLOGIO (watch.js) ---------- */
+const night=()=>S.watch?.nights?.[today()]||null;
+const nightH=()=>Math.min(10,Math.max(3,Math.round(night().h*2)/2));
+const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};
+/* Confronto con la propria media delle 30 notti prima (almeno 7): HRV bassa o battito a riposo alto tolgono punti alla prontezza */
+function watchAdj(date){const N=S.watch?.nights||{};const n=N[date];const o={cut:0,why:[]};if(!n)return o;
+ const from=pd(date).getTime()-30*864e5;const P=Object.keys(N).filter(d=>d<date&&pd(d).getTime()>=from).map(d=>N[d]);
+ const ms=a=>{const m=a.reduce((x,y)=>x+y,0)/a.length;return[m,Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))]};
+ const H=P.filter(x=>x.hrv>0).map(x=>Math.log(x.hrv));if(n.hrv>0&&H.length>=7){const [m,sd]=ms(H);const z=(Math.log(n.hrv)-m)/Math.max(sd,.05);if(z<-1){o.cut+=z<-2?15:10;o.why.push('HRV sotto la tua media')}}
+ const R=P.filter(x=>x.rhr>0).map(x=>x.rhr);if(n.rhr>0&&R.length>=7&&n.rhr-ms(R)[0]>=5){o.cut+=10;o.why.push('battito a riposo sopra la tua media')}
+ return o}
+const BT=()=>!!navigator.bluetooth&&!window.claude;
+let HR={st:'off',bpm:null,name:''},hrLock=null,hrSaved=0;
+const watchMod=()=>import('./watch.js?v='+APPV);if(!window.claude)watchMod().catch(()=>{});
+const hrMax=()=>Math.round(208-.7*(+S.profile?.eta||40));
+function hrTxt(){return HR.st==='on'?(HR.bpm?`${HR.bpm} bpm · ${Math.round(HR.bpm/hrMax()*100)}% del massimo stimato`:'Aspetto il battito…'):HR.st==='wait'?'Mi collego…':''}
+function hrRow(){if(!BT()||!S.watch?.hr)return '';return `<div class="row" style="justify-content:center;margin:-8px 0 12px">${HR.st==='off'?'<button class="btn sm" id="hrGo">Collega il battito</button>':`<b data-hr>${hrTxt()}</b>`}</div>`}
+function hrPaint(){document.querySelectorAll('[data-hr]').forEach(e=>e.textContent=hrTxt())}
+async function hrWake(){try{if(HR.st!=='off'&&S.active&&document.visibilityState==='visible'&&(!hrLock||hrLock.released))hrLock=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',hrWake);
+async function hrOn(){try{const m=await watchMod();
+  await m.hrConnect({onState:(s,x)=>{HR.st=s;HR.bpm=null;if(s==='on')HR.name=x;if(s==='off'){hrLock?.release?.().catch(()=>{});hrLock=null;if(x)toast(x)}hrPaint();if(location.hash==='#sessione'&&(s==='off'||s==='on')&&!$('#modal').classList.contains('on')&&!document.activeElement?.matches?.('input,textarea'))route()},
+   onBpm:b=>{HR.bpm=b;hrPaint();const a=S.active;if(a){const h=a.hr||(a.hr={n:0,sum:0,max:0});h.n++;h.sum+=b;h.max=Math.max(h.max,b);if(Date.now()-hrSaved>15000){hrSaved=Date.now();persist()}hrWake()}}});
+  S.watch={...S.watch,hr:true};save();hrWake();return true}
+ catch(e){if(e?.name==='NotFoundError')toast('Nessun orologio scelto');else toast('Collegamento non riuscito. Controlla che la trasmissione del battito sia accesa');return false}}
+function hrOff(){if(HR.st!=='off')watchMod().then(m=>m.hrStop()).catch(()=>{})}
+async function hcImport(f){const m=await watchMod();
+ const want=S.sessions.filter(s=>s.ts&&s.min&&!s.hr).map(s=>({id:s.id,ts:s.ts,min:s.min}));const r=await m.readHC(f,want);
+ const N={...S.watch?.nights,...r.nights};const keep=Object.keys(N).sort().slice(-120);S.watch={...S.watch,nights:Object.fromEntries(keep.map(k=>[k,N[k]])),imp:Date.now()};
+ let k=0;for(const s of S.sessions)if(r.hr[s.id]){s.hr=r.hr[s.id];s.upd=Date.now();k++;if(DB)dbPut(s.id,{kind:'session',...s})}
+ const c=todayCheck();if(c&&night()){c.sleepH=nightH();c.score=readiness(c);c.upd=Date.now();if(DB)dbPut(c.id,{kind:'checkin',...c})}
+ save();return{nights:Object.keys(r.nights).length,sess:k}}
+function watchSheet(){const n=Object.keys(S.watch?.nights||{});const last=n.sort().at(-1);
+ modal(`<h2>Orologio</h2><h3>Battito in seduta</h3>
+ ${BT()?`<p class="hint">Sull’orologio accendi la trasmissione del battito (“Heart Rate Push”). Su alcuni modelli funziona solo con un allenamento avviato.</p><p><b data-hr>${hrTxt()}</b></p><button class="btn pri" id="wHr">${HR.st==='off'?'Collega e prova':'Scollega'}</button>`:'<p class="hint">Questo browser non ha il Bluetooth. Apri Radice con Chrome su Android.</p>'}
+ <h3 style="margin-top:20px">Sonno e recupero</h3><p class="hint">Scegli il file “Health Connect.zip” che il telefono salva su Drive. Viene letto qui e non esce dal telefono.</p>
+ <label class="btn pri">Apri il file<input type="file" id="wHc" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" hidden></label>
+ <p class="hint" id="wSt" role="status">${last?`Ultima notte: ${esc(fmtD(last))}, ${hm(S.watch.nights[last].h)}. Notti salvate: ${n.length}.`:'Ancora nessuna notte importata.'}</p>
+ <details><summary>Come ottenere il file</summary><ol class="hint"><li>In Zepp collega Health Connect.</li><li>Nelle impostazioni del telefono cerca Health Connect, poi backup o gestione dei dati, poi esportazione pianificata.</li><li>Scegli ogni giorno e Google Drive. Serve Android 14 o più recente.</li></ol></details>
+ <div class="row" style="margin-top:14px"><button class="btn" data-close>Chiudi</button></div>`);
+ $('#wHr')?.addEventListener('click',async()=>{if(HR.st!=='off'){(await watchMod()).hrStop();watchSheet();return}if(await hrOn()&&$('#wHr'))watchSheet()});
+ $('#wHc').onchange=async e=>{const f=e.target.files[0];if(!f)return;const st=$('#wSt');st.textContent='Leggo il file…';
+  try{const r=await hcImport(f);route();if($('#wSt'))watchSheet();toast(r.nights?`${r.nights} notti lette`+(r.sess?`, battito aggiunto a ${r.sess} ${r.sess===1?'allenamento':'allenamenti'}`:''):'Nel file non ci sono ancora notti di sonno')}
+  catch(x){st.textContent=x?.constructor?.name==='BadFile'?x.message:'Non riesco a leggere il file: '+(x?.message||x)}}}
+function watchCard(){const N=S.watch?.nights||{};const k=Object.keys(N).sort();if(!k.length)return '';const d=k.at(-1),n=N[d],w=watchAdj(d);
+ return `<div class="glass card"><h3>Sonno e recupero</h3><p class="hint" style="margin-top:0">Notte del ${esc(fmtD(d))}${w.why.length?': '+w.why.join(' e '):''}.</p><div class="kpis"><div class="kpi glass"><div class="l">Sonno</div><div class="v">${hm(n.h)}</div>${n.deep!=null?`<div class="hint">profondo ${hm(n.deep)}</div>`:''}</div>${n.hrv!=null?`<div class="kpi glass"><div class="l">HRV notturna</div><div class="v">${Math.round(n.hrv)}<small>ms</small></div></div>`:''}${n.rhr!=null?`<div class="kpi glass"><div class="l">Battito a riposo</div><div class="v">${n.rhr}<small>bpm</small></div></div>`:''}</div>
+ <h3>Ore di sonno</h3><div><svg class="line" id="cW1" role="img" aria-label="Andamento ore di sonno"></svg></div>${k.some(x=>N[x].hrv!=null)?'<h3>HRV notturna</h3><div><svg class="line" id="cW2" role="img" aria-label="Andamento HRV notturna"></svg></div>':''}</div>`}
+function watchCharts(){const N=S.watch?.nights||{};const k=Object.keys(N).sort().slice(-30);chart($('#cW1'),k.map(d=>({d,y:r1(N[d].h)})),{unit:'h',color:'#5fd3c4'});chart($('#cW2'),k.filter(d=>N[d].hrv!=null).map(d=>({d,y:N[d].hrv})),{unit:'ms',color:'#ff7a3d'})}
 
 /* ---------- BIA ---------- */
 function biaFields(b={}){return `<label for="bDate">Data della misurazione</label><input type="date" id="bDate" value="${esc(b.date||today())}"><div class="grid2" style="gap:0 14px">${BIAF.map(f=>`<div><label for="b-${f[0]}">${f[1]} (${f[2]})</label><input id="b-${f[0]}" inputmode="decimal" value="${esc(b[f[0]]??'')}"></div>`).join('')}</div>`}
@@ -1549,14 +1600,14 @@ function vProfilo(){const p=S.profile;W.d={...W.d,...p,bia:lastBia()};
  <p>${p.giorni} allenamenti da ${p.min===55?'50-60':p.min} minuti · ${(p.luogo||[]).map(x=>esc(PLACES[x])).join(', ')}${p.dolori?.length?' · attenzione a: '+p.dolori.map(z=>ZONES[z]).join(', '):''}</p>${p.patologie?`<p class="hint">Note: ${esc(p.patologie)}</p>`:''}
  ${p.red?.length?'<div class="note bad">Hai segnalato segnali d’allarme: serve il via libera del medico prima di allenarti con i pesi.</div>':''}
  <p class="hint" style="margin:0">${DB?'Dati salvati nel tuo account Claude.':'Dati salvati su questo telefono.'}</p></div>
- <div class="glass card" style="padding:6px 18px"><button class="lrow" id="redo"><span>I miei dati e l’obiettivo<span class="hint">Rifai le domande di Valerio</span></span></button><a class="lrow" href="#valuta"><span>Valutazione funzionale<span class="hint">I test che decidono il piano</span></span></a><button class="lrow" id="pBia"><span>Bioimpedenza (BIA)<span class="hint">Facoltativa, anche da screenshot</span></span></button><a class="lrow" href="#guida"><span>Guida, avvertenze e backup<span class="hint">Metodo, installazione, esporta e importa i dati</span></span></a></div>
+ <div class="glass card" style="padding:6px 18px"><button class="lrow" id="redo"><span>I miei dati e l’obiettivo<span class="hint">Rifai le domande di Valerio</span></span></button><a class="lrow" href="#valuta"><span>Valutazione funzionale<span class="hint">I test che decidono il piano</span></span></a><button class="lrow" id="pBia"><span>Bioimpedenza (BIA)<span class="hint">Facoltativa, anche da screenshot</span></span></button>${window.claude?'':'<button class="lrow" id="pWatch"><span>Orologio<span class="hint">Battito in seduta, sonno e recupero</span></span></button>'}<a class="lrow" href="#guida"><span>Guida, avvertenze e backup<span class="hint">Metodo, installazione, esporta e importa i dati</span></span></a></div>
  <details class="glass"><summary>Voce di Valerio</summary><p class="hint">Valerio usa le voci italiane del tuo telefono. Se c’è una voce maschile la sceglie da solo; altrimenti abbassa il tono. Qui puoi scegliere tu.</p><label for="pVoice">Voce</label><select id="pVoice"><option value="">Automatica (maschile se disponibile)</option></select><label for="pPitch" style="margin-top:8px">Tono</label><select id="pPitch"><option value="">Automatico</option><option value="1">Normale</option><option value=".85">Un po’ più grave</option><option value=".72">Grave</option><option value=".6">Molto grave</option></select><div class="row" style="margin-top:10px;align-items:center;gap:8px"><button class="btn sm pri" id="pVTest">Prova la voce</button><span class="hint" id="pVInfo"></span></div></details><details class="glass"><summary>Tempi di recupero</summary><p class="hint">Valerio consiglia 2-3 minuti sui principali e 1-2 minuti sui complementari. Se hai poco tempo, 2:00 e 1:15 vanno bene.</p><div class="grid2"><div><label for="pRm">Esercizi principali</label><select id="pRm">${[90,120,150,180].map(x=>`<option value="${x}" ${(+p.restMain||150)===x?'selected':''}>${fmtS(x)}</option>`).join('')}</select></div><div><label for="pRa">Esercizi complementari</label><select id="pRa">${[45,60,75,90,120].map(x=>`<option value="${x}" ${(+p.restAcc||90)===x?'selected':''}>${fmtS(x)}</option>`).join('')}</select></div></div></details>
  ${(()=>{const r=rem();const td=trainingDays();const DN=['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];return `<details class="glass"><summary>Promemoria</summary><label class="row" style="gap:8px;margin:0 0 10px"><input type="checkbox" id="rOn" ${r.on?'checked':''} style="width:auto"> Ricordami allenamenti e check-in</label>
  <div class="grid2" style="gap:0 12px"><div><label for="rT">Allenamento (${td.length?td.map(d=>DN[d]).join(', '):'giorni del piano'})</label><input type="time" id="rT" value="${r.time}"></div><div><label for="rCk"><input type="checkbox" id="rCkOn" ${r.ck?'checked':''} style="width:auto"> Check-in del mattino</label><input type="time" id="rCk" value="${r.ckTime}"></div><div><label for="rD"><input type="checkbox" id="rDOn" ${r.diet?'checked':''} style="width:auto"> Diario alimentare la sera</label><input type="time" id="rD" value="${r.dietTime}"></div></div>
  <div class="row" style="margin-top:12px"><button class="btn pri" id="rIcs">Aggiungi al calendario del telefono</button>${'Notification' in window&&!window.claude?`<button class="btn" id="rNot">${Notification.permission==='granted'?'Notifiche attive':'Attiva le notifiche dell’app'}</button>`:''}</div>
  <p class="hint" style="margin-top:8px">Il modo più affidabile è il calendario: scarichi un file, lo apri e il telefono ti avvisa anche ad app chiusa. Le notifiche dell’app arrivano quando Radice è aperta o in background${window.claude?' (non dentro Claude: usa il calendario)':''}.</p></details>`})()}
  <div class="row" style="justify-content:space-between;align-items:center;margin:18px 4px"><span>Versione app <b>${APPN}</b></span>${'serviceWorker' in navigator&&!window.claude?'<button class="btn sm" id="pUpd">Cerca aggiornamenti</button>':''}</div>`}
-after.profilo=()=>{$('#pUpd')?.addEventListener('click',async()=>{toast('Controllo…');try{const r=await navigator.serviceWorker.getRegistration();await r?.update();setTimeout(()=>location.reload(),1500)}catch(e){location.reload()}});$('#pBia')?.addEventListener('click',()=>biaForm());const setR=o=>{S.profile.rem={...rem(),...o};save();remSyncSW()};$('#rOn').onchange=e=>setR({on:e.target.checked});$('#rT').onchange=e=>setR({time:e.target.value||'18:30'});$('#rCk').onchange=e=>setR({ckTime:e.target.value||'07:30'});$('#rCkOn').onchange=e=>setR({ck:e.target.checked});$('#rD').onchange=e=>setR({dietTime:e.target.value||'21:00'});$('#rDOn').onchange=e=>setR({diet:e.target.checked});
+after.profilo=()=>{$('#pUpd')?.addEventListener('click',async()=>{toast('Controllo…');try{const r=await navigator.serviceWorker.getRegistration();await r?.update();setTimeout(()=>location.reload(),1500)}catch(e){location.reload()}});$('#pBia')?.addEventListener('click',()=>biaForm());$('#pWatch')?.addEventListener('click',watchSheet);const setR=o=>{S.profile.rem={...rem(),...o};save();remSyncSW()};$('#rOn').onchange=e=>setR({on:e.target.checked});$('#rT').onchange=e=>setR({time:e.target.value||'18:30'});$('#rCk').onchange=e=>setR({ckTime:e.target.value||'07:30'});$('#rCkOn').onchange=e=>setR({ck:e.target.checked});$('#rD').onchange=e=>setR({dietTime:e.target.value||'21:00'});$('#rDOn').onchange=e=>setR({diet:e.target.checked});
  {const fill=()=>{const sel=$('#pVoice');if(!sel)return;const L=itVoices();const cur=localStorage.getItem('radice-vname')||'';sel.innerHTML='<option value="">Automatica (maschile se disponibile)</option>'+L.map(v=>`<option value="${esc(v.name)}" ${v.name===cur?'selected':''}>${esc(v.name)}${MALE_RX.test(v.name)&&!/female/i.test(v.name)?' · maschile':FEM_RX.test(v.name)?' · femminile':''}</option>`).join('');const r=pickVoice();$('#pVInfo').textContent=!L.length?'Nessuna voce italiana trovata sul dispositivo.':r.male?'In uso: '+r.v.name:'Nessuna voce maschile riconosciuta: tono abbassato.'};fill();try{speechSynthesis.onvoiceschanged=fill}catch(e){}
  const pp=$('#pPitch');if(pp){pp.value=localStorage.getItem('radice-vpitch')??'';pp.onchange=()=>{if(pp.value)localStorage.setItem('radice-vpitch',pp.value);else localStorage.removeItem('radice-vpitch')}}
  $('#pVoice')&&($('#pVoice').onchange=e=>{if(e.target.value)localStorage.setItem('radice-vname',e.target.value);else localStorage.removeItem('radice-vname');fill()});
