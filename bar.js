@@ -115,7 +115,7 @@ export function makeBar(cfg,{heightCm=175,discCm=45,onRep}={}){const grab=makeGr
  return Object.defineProperties(T,Object.getOwnPropertyDescriptors({
   get tracked(){return T.state==='on'},get mpp(){return known?mpp():0},get vis(){return T.score},get scale(){return sc},get rising(){return T.state==='on'?rc.rising():0},
   // la traiettoria copre senza buchi gli ultimi ms millisecondi
-  covers(ms){return T.state==='on'&&T.lastT-T.since>=ms},get min(){return cfg.min},newSet(){T.reps=0;T.trail=[];rc.reset();T.since=T.lastT},
+  covers(ms){return T.state==='on'&&T.lastT-T.since>=ms},get min(){return cfg.min},get hands(){return wr.length>12},newSet(){T.reps=0;T.trail=[];rc.reset();T.since=T.lastT},
   range(t,ms){let a=1e9,b=-1e9;for(let i=rc.buf.length-1;i>=0&&t-rc.buf[i].t<=ms;i--){a=Math.min(a,rc.buf[i].y);b=Math.max(b,rc.buf[i].y)}return b>=a?b-a:0},
   // disco sbagliato: si lascia e per qualche secondo non si riprende
   reject(){ban={x:T.x,y:T.y,r:T.r*1.2,t:T.lastT+4000};T.state='search';known=0;rs=[];cand=null;wr=[];rc.reset()},

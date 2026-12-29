@@ -148,8 +148,8 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
  const absorb=(last,extra)=>{extra?.();if(st.depths.length>st._dl)last.depth=Math.round(st.depths.at(-1));for(const k in st.pend)last.iss[k]=Math.max(last.iss[k]||0,st.pend[k]);last.body=last.seen=true;last.score=repScore(last.iss);st._dl=st.depths.length;st._vl=st.vel?.length||0;st.pend={}};
  const repDone=(extra)=>{const nw=performance.now(),T=st.barT,last=st.log.at(-1);
   if(last?.src==='bar'&&!last.body&&nw-last.at<2000)return absorb(last,extra);
-  // squat completo del corpo mentre il "disco" non si è mai mosso: non era il bilanciere
-  if(T?.covers(4000)&&!T.reps&&!T.manual&&T.rising<T.min*.3&&/squat/.test(mode)&&st.depths.at(-1)<115)T.reject();
+  // squat completo del corpo mentre il "disco" non si è mai mosso: non era il bilanciere (con le mani in vista lo controlla già bar.js)
+  if(T?.covers(4000)&&!T.reps&&!T.manual&&!T.hands&&T.rising<T.min*.3&&/squat/.test(mode)&&st.depths.at(-1)<115)T.reject();
   if(T?.covers(4000)){if(T.rising>=T.min*.7){extra?.();st.wait=nw}else{st.pend={};st._dl=st.depths.length;st._vl=st.vel?.length||0}return} // bilanciere fermo: passi o assestamenti, non una ripetizione
   if(st.lastRep&&nw-st.lastRep<700)return;commit(null,extra)};
  // discesa finita: se la ripetizione è già contata si aggiunge a quella, altrimenti la prende repDone
