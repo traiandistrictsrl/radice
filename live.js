@@ -1,6 +1,7 @@
 // Valerio dal vivo: stima della postura sul dispositivo (MediaPipe Pose Landmarker),
 // conteggio ripetizioni, angoli e correzioni vocali. Nessun dato lascia il telefono.
 import {FilesetResolver,PoseLandmarker} from './vendor/vision_bundle.mjs';
+import {BAR_OF,LOSS_OPTS,DISC_OPTS,makeBar,drawBar,lossOf,shouldStop} from './bar.js';
 
 const L={nose:0,ls:11,rs:12,le:13,re:14,lw:15,rw:16,lh:23,rh:24,lk:25,rk:26,la:27,ra:28};
 const EDGES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
@@ -61,7 +62,7 @@ async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Ca
 let voiceOn=true,lastSaid={},lastKey='';
 function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;
  // mentre dice il numero della ripetizione si può accodare una sola correzione; sopra il resto non si parla
- if(key!=='rep'&&speechSynthesis.speaking&&(lastKey!=='rep'||speechSynthesis.pending))return;lastSaid[key]=now;lastKey=key;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep')speechSynthesis.cancel();speechSynthesis.speak(u)}
+ if(key!=='rep'&&key!=='stop'&&speechSynthesis.speaking&&(lastKey!=='rep'||speechSynthesis.pending))return;lastSaid[key]=now;lastKey=key;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep'||key==='stop')speechSynthesis.cancel();speechSynthesis.speak(u)}
 const NUM=['zero','uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci','undici','dodici','tredici','quattordici','quindici','sedici','diciassette','diciotto','diciannove','venti'];
 
 // Analizzatore per modalità
@@ -71,7 +72,7 @@ export const NEED={squat:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e cav
  push:{req:['s','e','w','h'],opt:['a','k'],lbl:'spalla, gomito, polso e anca',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
  press:{req:[],opt:[],lbl:'spalle, gomiti e polsi',place:'Telefono di fronte a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  plank:{req:['s','h'],opt:['a','k'],lbl:'spalla, anca e ginocchio o caviglia',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
- raise:{req:[],opt:[],lbl:'spalle, gomiti e anche',place:'Telefono di fronte a te, in verticale, a 1,5-2 metri: dalla testa alle anche.'},
+ raise:{req:[],opt:[],lbl:'spalla, gomito e anca del braccio che lavora',place:'Telefono di fronte a te, in verticale, a 1,5-2 metri: dalla testa alle anche. Puoi lavorare con due braccia o con uno solo.'},
  curl:{req:['s','e','w','h'],opt:[],lbl:'spalla, gomito e polso',place:'Telefono di lato a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  bench:{req:['s','e','w','h'],opt:[],lbl:'spalla, gomito, polso e anca',place:'Telefono di lato alla panca, all’altezza della panca, a 1,5-2 metri: dalla testa alle anche.'},
  row:{req:['s','e','w','h'],opt:['k','a'],lbl:'spalla, gomito, polso e anca',place:'Telefono di lato, all’altezza delle anche, a 1,5-2 metri.'},
@@ -122,7 +123,7 @@ function dropTracker(R,min,onDrop){let t=0,buf=[],hi=null,lo=null,sig=null,fall=
    if(!done&&(h>lo.h+R||t-sig.t>350)&&hi.h-lo.h>=min){done=true;const s=dropTime(buf,hi,lo);if(s!=null)onDrop(s)}
    if(h>lo.h+R){fall=false;hi=q}}}}}
 const repScore=iss=>Math.max(30,100-Object.values(iss).reduce((t,l)=>t+(l>1?25:12),0));
-export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{},bad:{},cueLvl:0,txt:{},where:{},pend:{},log:[],_dl:0,_vl:0};
+export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');const st={reps:0,phase:'up',min:999,max:0,hold:0,holdOk:0,last:0,issues:{},depths:[],sway:[],ema:{},bad:{},cueLvl:0,jn:0,fn:0,wait:0,txt:{},where:{},pend:{},log:[],_dl:0,_vl:0};
  const TP=String(mode0) in TEMPO?TEMPO[mode0]:TEMPO[mode];st.when=TP?.when;
  const sm=(k,v)=>{st.ema[k]=st.ema[k]==null?v:st.ema[k]*.6+v*.4;return st.ema[k]};
  const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
@@ -131,17 +132,40 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
  const side=p=>{const sc=ids=>ids.reduce((t,i)=>t+(p[i]?.visibility||0),0);const l=sc([L.lh,L.lk,L.la,L.ls,L.le,L.lw]),r=sc([L.rh,L.rk,L.ra,L.rs,L.re,L.rw]);return l>=r?{s:L.ls,e:L.le,w:L.lw,h:L.lh,k:L.lk,a:L.la,f:31,ear:7}:{s:L.rs,e:L.re,w:L.rw,h:L.rh,k:L.rk,a:L.ra,f:32,ear:8}};
  // a voce solo la parte breve, per finire prima del numero successivo
  const slow=l=>issue('fast',TP.t,l,[],TP.t.split(':')[0]);const eccLvl=s=>s<VSLOW?2:s<SLOW?1:0;
- const repDone=(extra)=>{const nw=performance.now();if(st.lastRep&&nw-st.lastRep<700)return;st.lastRep=nw;st.reps++;say(NUM[st.reps]||String(st.reps),'rep',0);extra?.();
-  let ecc=null;if(TP&&TP.when!=='next'&&st.ecc!=null&&(TP.when==='pre'||trk.done)){ecc=st.ecc;st.ecc=null;const l=eccLvl(ecc);if(l)slow(l)}
-  const rec={n:st.reps,ecc,dur:+((nw-(st.prevRep||st.t0||nw))/1000).toFixed(1),depth:st.depths.length>st._dl?Math.round(st.depths.at(-1)):null,con:st.vel?.length>st._vl?+st.vel.at(-1).toFixed(2):null,iss:{...st.pend}};
-  st._dl=st.depths.length;st._vl=st.vel?.length||0;st.pend={};st.prevRep=nw;rec.score=repScore(rec.iss);st.log.push(rec)};
+ // Chi conta: se il bilanciere è seguito senza buchi conta lui (T), il corpo aggiunge profondità ed errori; altrimenti conta il corpo.
+ const commit=(b,extra)=>{const nw=performance.now();st.lastRep=nw;st.reps++;const num=NUM[st.reps]||String(st.reps);
+  const vels=[...st.log.map(r=>r.vel),b?b.vel:null];const stop=!!b&&!st.stopAt&&shouldStop(vels,st.limit);if(b){st.barLoss=lossOf(vels);st.barVel=b.vel}
+  if(stop){st.stopAt=st.reps;st.stopLoss=st.barLoss;say(num+'. Basta così, hai perso il '+st.barLoss+' per cento di velocità.','stop',0)}else say(num,'rep',0);
+  extra?.();
+  let ecc=null;if(b){ecc=b.ecc;st.ecc=null;const l=ecc!=null&&eccLvl(ecc);if(l)slow(l)}
+  else if(TP&&TP.when!=='next'&&st.ecc!=null&&(TP.when==='pre'||trk.done)){ecc=st.ecc;st.ecc=null;const l=eccLvl(ecc);if(l)slow(l)}
+  const rec={n:st.reps,at:nw,src:b?'bar':'body',ecc,dur:+((nw-(st.prevRep||st.t0||nw))/1000).toFixed(1),depth:st.depths.length>st._dl?Math.round(st.depths.at(-1)):null,con:b?b.con:st.vel?.length>st._vl?+st.vel.at(-1).toFixed(2):null,iss:{...st.pend}};
+  if(b)Object.assign(rec,{vel:b.vel,rom:b.rom,drift:b.drift,path:b.path});
+  // senza il corpo la tecnica non si giudica: niente punti
+  rec.seen=!b||rec.depth!=null||st.jn>=st.fn*.6;st.jn=st.fn=0;
+  st._dl=st.depths.length;st._vl=st.vel?.length||0;st.pend={};st.prevRep=nw;rec.score=rec.seen?repScore(rec.iss):null;st.log.push(rec)};
+ // il corpo ha finito una ripetizione già contata dal bilanciere: aggiunge solo ciò che ha visto
+ const absorb=(last,extra)=>{extra?.();if(st.depths.length>st._dl)last.depth=Math.round(st.depths.at(-1));for(const k in st.pend)last.iss[k]=Math.max(last.iss[k]||0,st.pend[k]);last.body=last.seen=true;last.score=repScore(last.iss);st._dl=st.depths.length;st._vl=st.vel?.length||0;st.pend={}};
+ const repDone=(extra)=>{const nw=performance.now(),T=st.barT,last=st.log.at(-1);
+  if(last?.src==='bar'&&!last.body&&nw-last.at<2000)return absorb(last,extra);
+  // squat completo del corpo mentre il "disco" non si è mai mosso: non era il bilanciere (con le mani in vista lo controlla già bar.js)
+  if(T?.covers(4000)&&!T.reps&&!T.manual&&!T.hands&&T.rising<T.min*.3&&/squat/.test(mode)&&st.depths.at(-1)<115)T.reject();
+  if(T?.covers(4000)){if(T.rising>=T.min*.7){extra?.();st.wait=nw}else{st.pend={};st._dl=st.depths.length;st._vl=st.vel?.length||0}return} // bilanciere fermo: passi o assestamenti, non una ripetizione
+  if(st.lastRep&&nw-st.lastRep<700)return;commit(null,extra)};
  // discesa finita: se la ripetizione è già contata si aggiunge a quella, altrimenti la prende repDone
  const onDrop=s=>{s=+s.toFixed(1);st.lastEcc=s;const last=st.log.at(-1);if(TP.when==='pre'||!last||last.ecc!=null){st.ecc=s;return}
   last.ecc=s;const l=eccLvl(s);if(!l)return;const old=st.pend.fast;slow(l);if(old==null)delete st.pend.fast;else st.pend.fast=old;last.iss.fast=l;last.score=repScore(last.iss)};
  const newTrk=()=>TP?dropTracker(TP.R||15,TP.min||30,onDrop):null;let trk=newTrk();
  const missing=(p,S)=>(NEED[mode]?.req||[]).filter(k=>(p[S[k]]?.visibility??0)<.6);
  const sev=(x,o,r)=>x>=r?2:x>=o?1:0;
- const A={st,side,step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}st.t0??=performance.now();
+ const A={st,side,
+  miss(){st.fn++},
+  barRep(b){const nw=performance.now(),last=st.log.at(-1);st.wait=0;
+   if(last?.src==='body'&&last.vel===undefined&&nw-last.at<1500){Object.assign(last,{vel:b.vel,rom:b.rom,drift:b.drift,path:b.path,con:b.con??last.con});st.barVel=b.vel;const vs=st.log.map(r=>r.vel);st.barLoss=lossOf(vs);if(!st.stopAt&&shouldStop(vs,st.limit)){st.stopAt=st.reps;st.stopLoss=st.barLoss;say('Basta così, hai perso il '+st.barLoss+' per cento di velocità.','stop',0)}return}
+   commit(b)},
+  // il corpo aveva finito la ripetizione ma il bilanciere si è perso prima di confermarla: la conto lo stesso
+  barTick(){if(st.wait&&(!st.barT?.tracked||performance.now()-st.wait>2500)){st.wait=0;commit(null)}},
+  step(p,dt){st.cue=null;st.cueLvl=0;const S=side(p);let m={};const miss=missing(p,S);if(miss.length){st.okRun=0;return{need:true,miss}}st.okRun=(st.okRun||0)+1;if(st.okRun<8){st.phase='up';return{m:{}}}st.t0??=performance.now();
   if(mode==='squat'||mode==='lunge'){
    const knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m={Ginocchio:knee};let torso=null;if(vv(p,S.s)){torso=Math.abs(Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI);m.Busto=torso}
    if(st.phase==='up'&&knee<140){st.phase='down';st.min=999}
@@ -152,9 +176,10 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
   else if(mode==='hinge'){
    const hip=sm('h',ang(p[S.s],p[S.h],p[S.k]));m={Anca:hip};let knee=null;if(vv(p,S.a)){knee=sm('k',ang(p[S.h],p[S.k],p[S.a]));m.Ginocchio=knee}
    if(vv(p,S.ear)){const bk=sm('b',ang(p[S.ear],p[S.s],p[S.h]));m.Schiena=bk;if(st.phase==='down'){const l=bk<132?2:bk<145?1:0;if(l)issue('back',l>1?'Schiena che si arrotonda: petto aperto, sguardo un metro avanti':'Allunga la schiena, petto aperto',l,[[S.s,S.h],[S.ear,S.s]])}}
-   if(st.phase==='up'&&hip<145){st.phase='down';st.min=999}
-   if(st.phase==='down'){st.min=Math.min(st.min,hip);if(knee!=null&&SUB!=='nk'){const l=knee<108?2:knee<125?1:0;if(l)issue('kneebend','Troppe ginocchia: spingi le anche indietro',l,[[S.h,S.k],[S.k,S.a]])}
-    if(hip>165){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>120)issue('depth','Porta le anche più indietro e scendi di più',d>135?2:1,[[S.s,S.h],[S.h,S.k]]);else if(hip<175)issue('lock','In alto chiudi stringendo i glutei',1,[[S.s,S.h]])})}}}
+   if(st.phase==='up'&&hip<145){st.phase='down';st.min=999;st.hm=0;st.hb=0;st.ht=0}
+   if(st.phase==='down'){st.min=Math.min(st.min,hip);st.hm=Math.max(st.hm,hip);if(hip>st.hb+1){st.hb=hip;st.ht=0}else st.ht+=dt;if(knee!=null&&SUB!=='nk'){const l=knee<108?2:knee<125?1:0;if(l)issue('kneebend','Troppe ginocchia: spingi le anche indietro',l,[[S.h,S.k],[S.k,S.a]])}
+    if(st.hm>165&&(hip>=175||st.ht>250||hip<st.hm-5)){ // in alto: disteso, fermo o già in discesa
+     st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>120)issue('depth','Porta le anche più indietro e scendi di più',d>135?2:1,[[S.s,S.h],[S.h,S.k]]);else if(st.hm<170)issue('lock','In alto chiudi stringendo i glutei',1,[[S.s,S.h]])})}}}
   else if(mode==='push'){const end=vv(p,S.a)?S.a:S.k;
    const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};if(vv(p,end)){const line=sm('l',ang(p[S.s],p[S.h],p[end]));m['Linea del corpo']=line;const l=line<145?2:line<157?1:0;if(l)issue('hips',p[S.h].y>(p[S.s].y+p[end].y)/2?'Bacino che cade: addome attivo, corpo come una tavola':'Abbassa il bacino',l,[[S.s,S.h],[S.h,S.k],[S.k,S.a]])}
    if(st.phase==='up'&&el<130){st.phase='down';st.min=999}
@@ -165,13 +190,20 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
    if(st.phase==='up'){st.max=Math.max(st.max,el);if(wr>sh-.02)st.phase='down'}
    if(st.reps===0&&st.phase==='up'&&wr>sh-.02)st.phase='down';
    if(vv(p,L.lh)&&vv(p,L.rh)){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l=sev(lean,12,20);if(l)issue('lean','Non inarcare la schiena: addome e glutei attivi',l,[[L.ls,L.lh],[L.rs,L.rh]])}}
-  else if(mode==='raise'){if(![L.ls,L.rs,L.le,L.re,L.lh,L.rh].every(i=>vv(p,i)))return{need:true,miss:['s','e','h']};
-   const ab=sm('a',(ang(p[L.lh],p[L.ls],p[L.le])+ang(p[L.rh],p[L.rs],p[L.re]))/2);m={Braccia:ab};const ARM=[[L.ls,L.le],[L.le,L.lw],[L.rs,L.re],[L.re,L.rw]];
-   if(st.phase==='up'&&ab>60){st.phase='top';st.max=0}
+  else if(mode==='raise'){
+   // ogni braccio per conto suo: vale anche l'alzata con un braccio solo, mentre l'altro è fermo, si appoggia o non si vede
+   const AR=[{k:'l',s:L.ls,e:L.le,w:L.lw,h:L.lh},{k:'r',s:L.rs,e:L.re,w:L.rw,h:L.rh}].filter(q=>[q.s,q.e,q.h].every(i=>vv(p,i)));
+   const act=()=>AR.filter(q=>st.arms?.[q.k]);if(!AR.length||(st.phase==='top'&&!act().length))return{need:true,miss:['s','e','h']};
+   st.lo=st.lo||{};for(const q of AR){q.raw=ang(p[q.h],p[q.s],p[q.e]);q.a=sm('a'+q.k,q.raw);st.lo[q.k]=Math.min((st.lo[q.k]??999)+dt*.003,q.a);q.rise=q.a-st.lo[q.k]}
+   const both=[L.ls,L.rs,L.lh,L.rh].every(i=>vv(p,i));let lean=null;if(both){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);lean=Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI}
+   if(st.phase==='up'&&AR.some(q=>q.a>60&&q.rise>30)){st.phase='top';st.max=0;st.arms={};st.lean0=lean}
+   if(st.phase==='top')for(const q of AR)if(q.rise>25)st.arms[q.k]=1;
+   const on=act().length?act():AR,ab=on.reduce((t,q)=>t+q.a,0)/on.length,uni=on.length===1,ARM=on.flatMap(q=>[[q.s,q.e],[q.e,q.w]]);m={[uni&&st.arms?'Braccio':'Braccia']:ab};
    if(st.phase==='top'){st.max=Math.max(st.max,ab);const l=ab>118?2:ab>102?1:0;if(l)issue('high','Fermati all’altezza delle spalle',l,ARM);
-    const df=Math.abs(ang(p[L.lh],p[L.ls],p[L.le])-ang(p[L.rh],p[L.rs],p[L.re]));if(df>18)issue('asym','Sali uguale con le due braccia',df>28?2:1,ARM);
-    if(ab<30){st.phase='up';st.depths.push(st.max);repDone(()=>{if(st.max<70)issue('depth','Sali fino all’altezza delle spalle',1,ARM)})}}
-   const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l2=sev(lean,10,18);if(l2)issue('swing','Niente slancio: busto fermo',l2,[[L.ls,L.lh],[L.rs,L.rh]])}
+    if(!uni){const df=Math.abs(on[0].raw-on[1].raw);if(df>18)issue('asym','Sali uguale con le due braccia',df>28?2:1,ARM)}
+    if(on.every(q=>q.a<Math.max(30,Math.min(45,st.lo[q.k]+10)))){st.phase='up';st.depths.push(st.max);repDone(()=>{if(st.max<70)issue('depth','Sali fino all’altezza delle spalle',1,ARM)})}}
+   // con un braccio solo ci si può inclinare apposta: conta quanto ti muovi, non quanto sei inclinato
+   if(lean!=null){const x=uni&&st.arms?(st.phase==='top'&&st.lean0!=null?Math.abs(lean-st.lean0):0):Math.abs(lean);const l2=sev(x,10,18);if(l2)issue('swing','Niente slancio: busto fermo',l2,[[L.ls,L.lh],[L.rs,L.rh]])}}
   else if(mode==='curl'){const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};
    if(st.phase==='up'&&el<120){st.phase='down';st.min=999}
    if(st.phase==='down'){st.min=Math.min(st.min,el);if(el>150){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>70)issue('depth','Chiudi di più il gomito in alto',1,[[S.e,S.w]])})}}
@@ -183,7 +215,7 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
     if(el<115){const ax=[p[S.h].x-p[S.s].x,p[S.h].y-p[S.s].y],L2=Math.hypot(...ax)||1;const pr=((p[S.e].x-p[S.s].x)*ax[0]+(p[S.e].y-p[S.s].y)*ax[1])/(L2*L2);st.flare=Math.min(st.flare,9,pr<st.flare?pr:st.flare);if(SUB!=='dip'&&el<100&&ang(p[S.s],p[S.e],p[S.w])<100){const l=pr<.03?2:pr<.1?1:0;if(l)issue('flare','Gomiti troppo aperti: tienili a 45 gradi dal busto',l,[[S.s,S.e]])}}
     if(el>155){st.phase='up';const d=st.min,con=(st.clock-(st.tMin||st.clock))/1000;st.depths.push(d);(st.vel=st.vel||[]).push(con);
      repDone(()=>{if(d>(SUB==='floor'?110:SUB==='dip'?100:95))issue('depth',SUB==='floor'?'Porta i gomiti fino a terra':SUB==='dip'?'Scendi fino ad avere i gomiti a 90 gradi':'Scendi fino a sfiorare il petto',d>(SUB==='dip'?115:110)?2:1,ARM);
-      const v0=st.vel[0],loss=v0&&con>0?Math.round((1-v0/con)*100):0;st.loss=loss;if(st.vel.length>2&&loss>=30)say('La salita rallenta: '+(loss>=40?'sei vicino al cedimento':'circa una ripetizione in riserva'),'loss',9000)})}}
+      const v0=st.vel[0],loss=v0&&con>0?Math.round((1-v0/con)*100):0;st.loss=loss;if(!st.barT?.tracked&&st.vel.length>2&&loss>=30)say('La salita rallenta: '+(loss>=40?'sei vicino al cedimento':'circa una ripetizione in riserva'),'loss',9000)})}}
    if(st.phase==='up'&&st.reps>0&&el>140&&el<158&&st.min<999){st.lock=(st.lock||0)+dt;if(st.lock>900){issue('lock','Distendi del tutto le braccia in alto',1,ARM);st.lock=0}}else st.lock=0;
    if(st.vel?.length)m.Salita=st.vel.at(-1);if(st.loss)m['Calo velocità %']=st.loss}
   else if(mode==='row'){const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};const tor=Math.atan2(p[S.s].x-p[S.h].x,p[S.h].y-p[S.s].y)*180/Math.PI;m.Busto=Math.abs(tor);
@@ -282,7 +314,7 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
    st.hold+=dt;if(good)st.holdOk+=dt;const s=Math.floor(st.holdOk/1000);if(s&&s%30===0)say(['Respira con l’addome','Spalle morbide, testa sospesa','Lascia andare le tensioni'][(s/30)%3|0],'t'+s,0)}
   if(!st.lbl){const k0=Object.keys(m)[0];if(k0)st.lbl=k0}
   return{m}}};
- const base=A.step;A.step=(p,dt)=>{const o=base(p,dt);if(!TP)return o;const x=o.m&&Object.values(o.m)[0];if(o.need||x==null){trk=newTrk();st.ecc=null;return o}
+ const base=A.step;A.step=(p,dt)=>{const o=base(p,dt);st.fn++;if(!o.need&&o.m&&Object.keys(o.m).length)st.jn++;if(!TP)return o;const x=o.m&&Object.values(o.m)[0];if(o.need||x==null){trk=newTrk();st.ecc=null;return o}
   trk.add(-TP.low*x,dt);if(st.lastEcc!=null)o.m.Discesa=st.lastEcc;return o};
  return A}
 const mFmt=(k,x)=>k==='Discesa'||k==='Salita'?x.toFixed(1)+' s':Math.round(x)+(k==='Oscillazione'||k.includes('%')||k==='Mani/spalle'?'':'°');
@@ -293,20 +325,31 @@ function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st
  ctx.fillStyle='#fff';for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,lw*1.3,0,7);ctx.fill()}}
 
 // Interfaccia
-export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
+export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=null,vbt={},heightCm=175,onVbt=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
  const root=document.createElement('div');root.id='live';root.innerHTML=`
  <div class="lv-top lv-top2"><button id="lvEx" class="lv-ex" aria-haspopup="dialog"><span id="lvExN">Esercizio</span><span aria-hidden="true">▾</span></button>
  <button id="lvVoice" class="lv-i" aria-pressed="true" aria-label="Voce di Valerio">🔊</button><button id="lvFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="lvWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="lvClose" class="lv-i" aria-label="Chiudi">✕</button></div>
  <div class="lv-pick" id="lvPick" hidden><div class="lv-pick-h"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><button id="lvPickX" class="lv-i" aria-label="Chiudi la ricerca">✕</button></div><div id="lvPL" class="lv-pl"></div><p class="va-small" style="text-align:center">Valerio dal vivo · versione 1.${new URL(import.meta.url).searchParams.get('v')||''}</p></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
  <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
- <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-lvl" id="lvLvl"></div><div class="lv-msg" id="lvMsg"></div></div>
- <div class="lv-bot"><button id="lvReset" class="lv-b">Azzera</button><button id="lvSave" class="lv-b lv-pri">Fine serie</button></div>`;
+ <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-lvl" id="lvLvl"></div><div class="lv-stop" id="lvStop" role="status" hidden></div><div class="lv-msg" id="lvMsg"></div></div>
+ <div class="lv-bot"><button id="lvReset" class="lv-b">Azzera</button><button id="lvBar" class="lv-b" hidden></button><button id="lvSave" class="lv-b lv-pri">Fine serie</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
- const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=makeAnalyzer(AM()),tPrev=0,stopped=false,seen=0;
+ const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=null,bar=null,tPrev=0,stopped=false,seen=0;
+ // bilanciere: disco seguito, limite di calo della velocità, diametro del disco
+ const VB={loss:vbt.loss??25,disc:vbt.disc||45};const barCfg=()=>BAR_OF[curId];
+ const newBar=()=>{bar=barCfg()?makeBar(barCfg(),{heightCm,discCm:VB.disc,onRep:b=>{if(facing==='user')b.path.forEach(q=>{q[0]=-q[0]||0});an.barRep(b)}}):null;vfT=0};
+ const newAn=()=>{an=makeAnalyzer(AM());an.st.barT=bar;an.st.limit=VB.loss;bar?.newSet();$('#lvStop').hidden=true;$('#lvBar').hidden=!bar;$('#lvBar').textContent=VB.loss?'Stop −'+VB.loss+'%':'Senza stop'};
+ let vf=null,vfT=0;const vfc=()=>{if(stopped||!v.requestVideoFrameCallback)return;v.requestVideoFrameCallback((now,m)=>{vf={now,cap:m.captureTime};vfc()})};
+ // istante del fotogramma: quello della fotocamera se il browser lo dà, altrimenti quello in cui appare
+ let useCap=null;const frameT=t=>{if(!v.requestVideoFrameCallback)return t;if(!vf)return 0;useCap??=vf.cap>0;return useCap?vf.cap||0:vf.now};
  const msg=t=>{$('#lvMsg').textContent=t||'';$('#lvMsg').style.display=t?'block':'none'};
- const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];g.innerHTML=`<b>Come mettere il telefono</b><p>${N.place}</p><p>Mi servono: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone 0,5× in alto: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>{tiltPerm();guide(false)}};
- const setMode=m=>{mode=m;an=makeAnalyzer(AM());$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
+ const guide=on=>{const g=$('#lvG');if(!on){g.style.display='none';return}const N=NEED[mode];const opt=(a,x)=>a.map(([k,n])=>`<option value="${k}" ${k===x?'selected':''}>${n}</option>`).join('');g.innerHTML=`<b>Come mettere il telefono</b><p>${bar?'Telefono in verticale, esattamente di lato, su un appoggio alto circa 1 metro e a circa 3 metri. Il disco del bilanciere deve restare sempre nell’inquadratura, da terra fino in alto.':N.place}</p>${bar?`<p><b>Seguo il bilanciere:</b> cerco il disco da solo. Se non lo trovo, toccalo sullo schermo. In salita spingi sempre più veloce che puoi: solo così il calo di velocità misura la fatica.</p><label class="lv-set">Dimmi basta quando perdo <select id="lvLoss">${opt(LOSS_OPTS,VB.loss)}</select></label><label class="lv-set">Diametro del disco più grande <select id="lvDisc">${opt(DISC_OPTS.map(d=>[d,d+' cm']),VB.disc)}</select></label>`:''}<p>${bar?'Per la tecnica mi servono':'Mi servono'}: ${N.lbl}. Se il telefono ha il grandangolo, compare il bottone 0,5× in alto: così puoi stare più vicino.</p><button class="lv-b lv-pri" id="lvGok">Ho capito</button>`;g.style.display='block';g.querySelector('#lvGok').onclick=()=>{tiltPerm();guide(false)};
+  const ch=()=>{VB.loss=+g.querySelector('#lvLoss').value;const d=+g.querySelector('#lvDisc').value;if(d!==VB.disc){VB.disc=d;bar?.setDisc(d)}an.st.limit=VB.loss;$('#lvBar').textContent=VB.loss?'Stop −'+VB.loss+'%':'Senza stop';onVbt?.({...VB})};if(bar)g.querySelectorAll('select').forEach(x=>x.onchange=ch)};
+ const setMode=m=>{mode=m;newBar();newAn();barSaid={};$('#lvU').textContent=MODES[m].kind==='hold'?'secondi in posizione':'ripetizioni';guide(true)};
+ let barSaid={};$('#lvBar').onclick=()=>guide($('#lvG').style.display!=='block');
+ // tocco sul disco: dal punto sullo schermo al punto nell'immagine (object-fit: contain, eventualmente specchiata)
+ $('.lv-stage').onclick=e=>{if(!bar||paused||!v.videoWidth||e.target.closest('button,.lv-guide,.lv-rep'))return;const b=$('.lv-stage').getBoundingClientRect(),k=Math.min(b.width/v.videoWidth,b.height/v.videoHeight);let x=(e.clientX-b.left-(b.width-v.videoWidth*k)/2)/(v.videoWidth*k);const y=(e.clientY-b.top-(b.height-v.videoHeight*k)/2)/(v.videoHeight*k);if(facing==='user')x=1-x;if(x<0||x>1||y<0||y>1)return;bar.pick(x,y,frameT(performance.now())||performance.now())};
  let devId=null,cams=[],zoomMin=null,zoomOn=false;const isFront=d=>/front|user|anterior|frontal|selfie|facetime/i.test(d.label||'');
  async function wideSetup(){try{const tr=stream.getVideoTracks()[0];const cap=tr.getCapabilities?.()||{};const fm=tr.getSettings().facingMode||facing;
   zoomMin=cap.zoom&&cap.zoom.min<1?cap.zoom.min:null;zoomOn=false;
@@ -330,29 +373,45 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  $('#lvWide').onclick=async()=>{const tr=stream?.getVideoTracks()[0];const b=$('#lvWide');
   if(zoomMin&&tr){zoomOn=!zoomOn;try{await tr.applyConstraints({advanced:[{zoom:zoomOn?zoomMin:1}]});b.textContent=zoomOn?'1×':'0,5×';b.setAttribute('aria-pressed',String(zoomOn));msg(zoomOn?'Grandangolo attivo: inquadri più corpo da vicino.':'Zoom normale.');setTimeout(()=>msg(''),2500)}catch(e){zoomOn=!zoomOn;msg('Questo telefono non permette lo zoom da qui')}return}
   if(cams.length>1){const cur=devId||tr?.getSettings().deviceId;const i=cams.findIndex(d=>d.deviceId===cur);const nx=cams[(i+1)%cams.length];devId=nx.deviceId;try{await cam();msg('Obiettivo '+((cams.findIndex(d=>d.deviceId===devId))+1)+' di '+cams.length+(nx.label?': '+nx.label:'')+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),3000)}catch(e){devId=null;msg('Questo obiettivo non si apre')}}};
- $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
- $('#lvReset').onclick=()=>{an=makeAnalyzer(AM())};
+ $('#lvFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';newBar();newAn();try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
+ $('#lvReset').onclick=()=>newAn();
  let paused=false;
  const showRep=()=>{const s=an.st;const ex=LIST.find(x=>x.id===curId);const R=buildReport(s,mode,ex?.n);paused=true;const K=(s.reps&&kgFor?.(curId))||{};
   const o=document.createElement('div');o.className='lv-rep';o.innerHTML=`<div class="lv-rep-h"><b>Rapporto della serie</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body">${reportHtml(R)}</div>${K.ask?`<label class="lv-kg">Peso usato <input id="lrKg" type="number" inputmode="decimal" step="0.5" min="0" value="${K.kg??''}" placeholder="kg"> kg <small>per lo storico</small></label>`:K.kg!=null&&K.kg!==''?`<p class="lv-kg">Peso dalla tabella: <b>${esc2(K.kg)} kg</b></p>`:''}<div class="lv-rep-b"><button class="lv-b" id="lrNew">Nuova serie</button><button class="lv-b lv-pri" id="lrSave">Salva nello storico</button></div>`;root.appendChild(o);
-  say(R.bad.length?'Serie finita. '+R.tip:'Serie finita. Ottimo lavoro, nessun errore.','end',0);
-  const rec={mode,exId:curId,name:R.name,reps:s.reps,secs:R.secs,depths:s.depths.map(Math.round),issues:{...s.issues},seen,report:{score:R.score,loss:R.loss??null,lossSrc:R.lossSrc||null,rir:R.rir||null,lbl:R.lbl,depthAvg:R.depthAvg??null,durAvg:R.durAvg??null,eccAvg:R.eccAvg??null,hold:R.hold,tot:R.tot,log:R.log.map(r=>({n:r.n,depth:r.depth,ecc:r.ecc??null,con:r.con,dur:r.dur,score:r.score,iss:Object.keys(r.iss).map(k=>shortT(R,k))})),good:R.good,bad:R.bad.map(x=>({t:x.t,lvl:x.lvl,n:x.n,reps:x.reps,where:x.where})),romVar:!!R.romVar,depthSd:R.depthSd??null,tip:R.tip}};
+  say(R.bad.length||R.judged===0?'Serie finita. '+R.tip:'Serie finita. Ottimo lavoro, nessun errore.','end',0);
+  const rec={mode,exId:curId,name:R.name,reps:s.reps,secs:R.secs,depths:s.depths.map(Math.round),issues:{...s.issues},seen,report:{score:R.score,loss:R.loss??null,lossSrc:R.lossSrc||null,rir:R.rir||null,stopAt:R.stopAt||null,velAvg:R.velAvg??null,lbl:R.lbl,depthAvg:R.depthAvg??null,durAvg:R.durAvg??null,eccAvg:R.eccAvg??null,hold:R.hold,tot:R.tot,log:R.log.map(r=>({n:r.n,depth:r.depth,ecc:r.ecc??null,con:r.con,dur:r.dur,...(r.vel!=null?{vel:r.vel}:{}),...(r.rom!=null?{rom:r.rom,drift:r.drift}:{}),score:r.score,iss:Object.keys(r.iss).map(k=>shortT(R,k))})),good:R.good,bad:R.bad.map(x=>({t:x.t,lvl:x.lvl,n:x.n,reps:x.reps,where:x.where})),romVar:!!R.romVar,depthSd:R.depthSd??null,tip:R.tip}};
   let saved=false;const doSave=()=>{if(!saved){saved=true;const v=o.querySelector('#lrKg')?.value;rec.kg=K.ask?(v!==''&&v!=null&&!isNaN(+v)?+v:null):(K.kg!=null&&K.kg!==''?+K.kg:null);onSave?.(rec)}};
   o.querySelector('#lrSave').onclick=()=>{doSave();say('Serie salvata.','end',0);close()};
-  o.querySelector('#lrNew').onclick=()=>{doSave();o.remove();an=makeAnalyzer(AM());seen=0;paused=false;say('Salvata. Pronto per la prossima serie.','end',0)};
+  o.querySelector('#lrNew').onclick=()=>{doSave();o.remove();newAn();seen=0;paused=false;say('Salvata. Pronto per la prossima serie.','end',0)};
   o.querySelector('#lrX').onclick=()=>{o.remove();paused=false}};
- $('#lvSave').onclick=()=>{const s=an.st;const secs=Math.round(s.holdOk/1000);if(seen<15||(!s.reps&&secs<3)){msg(seen<15?'Non ti ho visto: nessun dato da analizzare.':'Nessuna ripetizione registrata: niente da analizzare.');say('Non ho registrato niente','end',0);setTimeout(()=>msg(''),2500);return}showRep()};
+ $('#lvSave').onclick=()=>{const s=an.st;const secs=Math.round(s.holdOk/1000);if((seen<15&&!s.reps)||(!s.reps&&secs<3)){msg(seen<15?'Non ti ho visto: nessun dato da analizzare.':'Nessuna ripetizione registrata: niente da analizzare.');say('Non ho registrato niente','end',0);setTimeout(()=>msg(''),2500);return}showRep()};
  setMode(mode);
  try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
   const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(paused||v.readyState<2)return;if(((loop.n=(loop.n||0)+1)%8)===0)tiltBadge($('#lvLvl'),3,15);const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
+  // prima il disco, sul fotogramma appena arrivato, poi il corpo (che è più lento)
+  if(bar){const ft=frameT(t);if(ft>vfT){vfT=ft;bar.step(v,W,H,ft,lastP)}}
   let res;try{res=landmarker.detectForVideo(v,performance.now())}catch(e){return}const dt=tPrev?Math.min(200,t-tPrev):0;tPrev=t;ctx.clearRect(0,0,W,H);
-  const p=res?.landmarks?.[0];if(!p){$('#lvCue').textContent='Entra nell’inquadratura';an.st.phase='up';an.st.okRun=0;return}seen++;if(seen===1)msg('');
-  const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);const S=an.side(p),N=NEED[mode];
-  $('#lvP').innerHTML=N.req.map(k=>[k,1]).map(([k,r])=>`<span class="${(p[S[k]]?.visibility??0)>=.6?'ok':r?'no':'op'}">${PTN[k]}${r?'':' (facoltativo)'}</span>`).join('');
-  if(out.need){an.st.phase='up';an.st.okRun=0;const t='Non vedo '+out.miss.map(k=>PTN[k]).join(', ');$('#lvCue').textContent=t;$('#lvCue').className='lv-cue l1';say(t+'. '+(N.place.split('.')[0])+'.','need',8000);return}
-  const s=an.st;$('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;if(s.cue){$('#lvCue').textContent=s.cue;$('#lvCue').className='lv-cue l'+s.cueLvl;an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800){$('#lvCue').textContent='';$('#lvCue').className='lv-cue'}
-  $('#lvM').innerHTML=Object.entries(out.m||{}).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${mFmt(k,x)}</b></span>`).join('')};
+  const p=lastP=res?.landmarks?.[0]||null,on=!!bar?.tracked,s=an.st,S=p&&an.side(p),N=NEED[mode];let m={};const cue=(t2,l)=>{$('#lvCue').textContent=t2;$('#lvCue').className='lv-cue'+(l?' l'+l:'')};
+  if(p){seen++;if(seen===1)msg('');const out=an.step(p,dt);drawLive(ctx,p,W,H,an,mode);m=out.m||{};
+   if(out.need){s.phase='up';s.okRun=0;const no=out.miss.map(k=>PTN[k]).join(', ');
+    if(on)cue('Conto dal bilanciere. Non vedo '+no+': non giudico la tecnica',1);
+    else{const t2='Non vedo '+no;cue(t2,1);say(t2+'. '+((bar?'Telefono di lato, più lontano':N.place.split('.')[0]))+'.','need',8000)}}
+   else if(s.cue){cue(s.cue,s.cueLvl);an._cueT=performance.now()}else if(performance.now()-(an._cueT||0)>1800)cue('')}
+  else{s.phase='up';s.okRun=0;an.miss();cue(on?'Conto dal bilanciere. Non ti vedo: non giudico la tecnica':'Entra nell’inquadratura')}
+  if(bar){an.barTick();drawBar(ctx,bar,W,H);barTalk(p,t)}
+  $('#lvP').innerHTML=(bar?`<span class="${on?'ok':'no'}">disco${on?'':': toccalo se non lo trovo'}</span>`:'')+(p?N.req.map(k=>`<span class="${(p[S[k]]?.visibility??0)>=.6?'ok':'no'}">${PTN[k]}</span>`).join(''):'');
+  $('#lvN').textContent=MODES[mode].kind==='hold'?Math.floor(s.holdOk/1000):s.reps;
+  if(bar){const l=s.log.at(-1);if(l?.src==='bar'){if(l.ecc!=null)m.Discesa=l.ecc;else delete m.Discesa}delete m['Salita'];delete m['Calo velocità %']}
+  $('#lvM').innerHTML=(s.barVel!=null?`<span class="lv-v">Salita <b>${s.barVel.toFixed(2).replace('.',',')} m/s</b></span>`:'')+(s.barLoss!=null?`<span class="lv-v">Calo <b>${s.barLoss}%</b></span>`:'')+Object.entries(m).filter(([,x])=>x!=null).map(([k,x])=>`<span>${k} <b>${mFmt(k,x)}</b></span>`).join('');
+  if(s.stopAt&&$('#lvStop').hidden){$('#lvStop').innerHTML=`<b>Basta così</b><span>${s.stopLoss}% di velocità persa</span>`;$('#lvStop').hidden=false}};
+ let lastP=null,noT=0;
+ // dice una volta sola se ha trovato il disco, se non lo trova o se l'ha perso
+ function barTalk(p,t){if(bar.state==='on'){noT=0;if(!barSaid.on&&!window.speechSynthesis?.speaking){barSaid.on=1;say('Vedo il bilanciere.','bar',0)}barSaid.lost=0;return}
+  if(bar.pickFail){bar.pickFail=false;msg('Lì non riconosco un disco. Tocca il centro del disco, ripreso di lato.');setTimeout(()=>msg(''),2500)}
+  if(bar.state==='lost'&&an.st.reps&&!barSaid.lost){barSaid.lost=1;say('Non vedo più il disco: non misuro la velocità.','bar',0)}
+  if(!p)return;noT=noT||t;if(!barSaid.no&&t-noT>12000&&$('#lvG').style.display!=='block'){barSaid.no=1;say('Non trovo il disco. Toccalo sullo schermo, oppure continuo senza misurare la velocità.','bar',0)}}
+ vfc();
  raf=requestAnimationFrame(loop)}
 
 // ================= Rapporto di fine serie (Valerio dal vivo) =================
@@ -362,10 +421,13 @@ export function buildReport(st,mode,name){const hold=MODES[mode]?.kind==='hold';
  const per=k=>log.filter(r=>r.iss[k]).map(r=>r.n);
  R.issues=keys.map(k=>({k,t:st.txt?.[k]||k,lvl:st.lvMax?.[k]||1,where:st.where?.[k]||[],reps:per(k),n:hold?st.issues[k]:per(k).length})).filter(x=>x.n>0).sort((a,b)=>b.lvl-a.lvl||b.n-a.n);
  if(hold){const q=R.tot?R.secs/R.tot:0;R.score=Math.round(Math.max(0,Math.min(100,q*100)))}
- else R.score=N?Math.round(log.reduce((t,r)=>t+r.score,0)/N):0;
+ else{const sc=log.map(r=>r.score).filter(x=>x!=null);R.score=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):N?null:0;R.judged=sc.length}
  const dd=log.map(r=>r.depth).filter(x=>x!=null);if(dd.length){const m=dd.reduce((a,b)=>a+b,0)/dd.length;R.depthAvg=Math.round(m);R.depthSd=Math.round(Math.sqrt(dd.reduce((a,b)=>a+(b-m)**2,0)/dd.length))}
  const cc=log.map(r=>r.con).filter(x=>x!=null&&x>0);
- if(cc.length>=3){const best=Math.min(...cc.slice(0,3));R.loss=Math.max(0,Math.round((1-best/cc.at(-1))*100));R.lossSrc='salita'}
+ const vm=log.map(r=>r.vel).filter(x=>x!=null);if(vm.length){R.velAvg=+(vm.reduce((a,b)=>a+b,0)/vm.length).toFixed(2);R.velBest=Math.max(...vm)}
+ const vl=vm.length>=3?lossOf(log.map(r=>r.vel??null).slice(0,log.findLastIndex(r=>r.vel!=null)+1)):null;if(st.stopAt){R.stopAt=st.stopAt;R.stopLoss=st.stopLoss}
+ if(vl!=null){R.loss=vl;R.lossSrc='bilanciere'}
+ else if(cc.length>=3){const best=Math.min(...cc.slice(0,3));R.loss=Math.max(0,Math.round((1-best/cc.at(-1))*100));R.lossSrc='salita'}
  else{const lift=(r,i)=>{const e=st.when==='next'?log[i-1]?.ecc:r.ecc;return e!=null&&r.dur<15&&r.dur-e>.2?r.dur-e:null};
   // senza la discesa: scendere più lento non è fatica
   const li=log.map(lift).slice(1);const du=li.length&&li.every(x=>x!=null)?li:log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length>=4){const a=(du[0]+du[1])/2,b=(du.at(-1)+du.at(-2))/2;R.loss=Math.max(0,Math.round((1-a/b)*100));R.lossSrc='durata'}}
@@ -373,7 +435,7 @@ export function buildReport(st,mode,name){const hold=MODES[mode]?.kind==='hold';
  const du=log.slice(1).map(r=>r.dur).filter(x=>x>0&&x<15);if(du.length)R.durAvg=+(du.reduce((a,b)=>a+b,0)/du.length).toFixed(1);
  const ee=log.map(r=>r.ecc).filter(x=>x!=null);if(ee.length)R.eccAvg=+(ee.reduce((a,b)=>a+b,0)/ee.length).toFixed(1);
  // dove hai fatto bene
- const good=[],bad=[];const clean=log.filter(r=>!Object.keys(r.iss).length).length;
+ const good=[],bad=[];const clean=log.filter(r=>r.score!=null&&!Object.keys(r.iss).length).length;
  if(hold){if(R.score>=85)good.push(`Posizione tenuta bene per ${R.secs} secondi su ${R.tot}.`);else if(R.secs)good.push(`${R.secs} secondi in buona posizione.`)}
  else{if(N&&clean===N)good.push(`Tecnica pulita in tutte le ${N} ripetizioni.`);else if(clean)good.push(`${clean} ripetizioni su ${N} senza errori.`);
   if(R.depthSd!=null&&dd.length>=3&&R.depthSd<=6)good.push(`Ampiezza costante: ${R.lbl.toLowerCase()} sempre intorno a ${R.depthAvg}° (±${R.depthSd}°).`);
@@ -385,28 +447,38 @@ export function buildReport(st,mode,name){const hold=MODES[mode]?.kind==='hold';
  const late=!hold&&N>=4&&R.issues.length&&R.issues.reduce((t,x)=>t+x.reps.filter(n=>n>N*2/3).length,0)>R.issues.reduce((t,x)=>t+x.reps.filter(n=>n<=N/3).length,0)*2;R.late=!!late;
  R.good=good;R.bad=bad;
  // consiglio di Valerio
- const top=R.issues[0];let tip;
- if(late)tip='Gli errori arrivano nelle ultime ripetizioni: è la fatica. Nella prossima serie fermati una o due ripetizioni prima, oppure togli circa il 5% di carico.';
+ const top=R.issues[0];let tip;const over=R.stopAt?N-R.stopAt:0;
+ if(over>=2)tip=`Alla ripetizione ${R.stopAt} avevi già perso il ${R.stopLoss}% di velocità e ne hai fatte altre ${over}. La prossima volta fermati quando te lo dico: recuperi meglio.`;
+ else if(R.stopAt&&!over&&!top)tip='Ti sei fermato al momento giusto. Riposa bene e nella prossima serie cerca la stessa velocità della prima ripetizione.';
+ else if(late)tip='Gli errori arrivano nelle ultime ripetizioni: è la fatica. Nella prossima serie fermati una o due ripetizioni prima, oppure togli circa il 5% di carico.';
  else if(top)tip=`Nella prossima serie pensa a una cosa sola: ${top.t.charAt(0).toLowerCase()+top.t.slice(1)}${/[.!]$/.test(top.t)?'':'.'}`;
  else if(R.romVar)tip='Cerca la stessa ampiezza in ogni ripetizione: scegli un punto di arrivo e toccalo sempre.';
- else if(R.loss!=null&&R.loss<20&&!hold)tip='Serie pulita e veloce fino in fondo: se ti restavano 3 o più ripetizioni, la prossima volta aggiungi una ripetizione o un po’ di carico.';
+ else if(R.judged!==0&&R.loss!=null&&R.loss<20&&!hold)tip='Serie pulita e veloce fino in fondo: se ti restavano 3 o più ripetizioni, la prossima volta aggiungi una ripetizione o un po’ di carico.';
+ else if(R.judged===0&&!hold)tip='Questa volta ho seguito solo il bilanciere: per i consigli sulla tecnica sposta il telefono finché vedo anche te.';
  else tip=hold?'Ottimo controllo. La prossima volta prova ad aggiungere qualche secondo.':'Serie pulita. Continua così e alza le ripetizioni prima del carico (doppia progressione).';
  R.tip=tip;return R}
 
 function bars(vals,{max,cls,fmt,unit,title}){const W=300,H=96,n=vals.length;if(!n)return'';const bw=Math.min(28,(W-8)/n-4),gap=(W-n*bw)/(n+1);const mx=max||Math.max(...vals.filter(v=>v!=null),1);
  return `<svg viewBox="0 0 ${W} ${H+18}" class="lr-ch" role="img" aria-label="${title}">${vals.map((v,i)=>{if(v==null)return'';const h=Math.max(3,(v/mx)*(H-16)),x=gap+i*(bw+gap),y=H-h;return `<g><title>Rip. ${i+1}: ${fmt(v)}${unit}</title><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" class="${cls?cls(v):'n'}"/><text x="${(x+bw/2).toFixed(1)}" y="${(y-4).toFixed(1)}" text-anchor="middle">${fmt(v)}</text><text x="${(x+bw/2).toFixed(1)}" y="${H+14}" text-anchor="middle" class="ax">${i+1}</text></g>`}).join('')}<line x1="0" x2="${W}" y1="${H}" y2="${H}" class="bl"/></svg>`}
+// Bilanciere: velocità per ripetizione e traiettoria di ogni salita, tutte alla stessa scala
+function barHtml(R){const L=R.log,V=L.filter(r=>r.vel!=null),P=L.filter(r=>r.path?.length>1);if(!P.length)return'';const n=x=>x.toFixed(2).replace('.',',');
+ const H=Math.max(...P.flatMap(r=>r.path.map(q=>q[1])),1),k=110/H,wd=r=>{const x=r.path.map(q=>q[0]);return[Math.min(0,...x),Math.max(0,...x)]};
+ const tr=P.map(r=>{const[a,b]=wd(r),w=Math.max(30,(b-a)*k+16),x0=w/2-(a+b)/2*k,d=r.path.map((q,i)=>(i?'L':'M')+(x0+q[0]*k).toFixed(1)+' '+(118-q[1]*k).toFixed(1)).join('');
+  return`<figure><svg width="${w.toFixed(0)}" height="126" viewBox="0 0 ${w.toFixed(0)} 126" role="img" aria-label="Ripetizione ${r.n}: scarto orizzontale ${Math.round(r.drift)} cm"><line x1="${x0.toFixed(1)}" x2="${x0.toFixed(1)}" y1="4" y2="122"/><path d="${d}"/></svg><figcaption>${r.n}<small>${Math.round(r.drift)} cm</small></figcaption></figure>`}).join('');
+ return`<div class="va-card"><h3>Velocità del bilanciere</h3>${V.length?`${bars(L.map(r=>r.vel??null),{cls:v=>v>=R.velBest*.85?'g':v>=R.velBest*.75?'y':'r',fmt:n,unit:' m/s',title:'Velocità media di salita per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>calo fino al 15% <i class="y"></i>fino al 25% <i class="r"></i>oltre</p>`:'<p class="va-small">Il disco non si vedeva abbastanza bene per misurare la velocità.</p>'}${R.stopAt?`<p>Ti ho detto basta alla ripetizione ${R.stopAt}, con il ${R.stopLoss}% di velocità persa.</p>`:''}</div>
+ <div class="va-card"><h3>Traiettoria in salita</h3><div class="lr-paths">${tr}</div><p class="va-small">La linea tratteggiata è la verticale dal punto più basso; sotto, lo scarto orizzontale. ${/^(bench|push)/.test(R.mode)?'Nella panca è normale che salga un po’ verso la testa.':'Nello squat e nello stacco più è dritta, meglio è.'}</p></div>`}
 const sc=v=>v>=85?'g':v>=70?'y':'r';const eccCls=v=>v<SLOW?'r':v<1.5?'y':'g';
 export function reportHtml(R){const L=R.log;const issLbl={};
  const kpi=(v,l)=>`<div class="lr-k"><b>${v}</b><span>${l}</span></div>`;
  const hasCon=L.some(r=>r.con!=null),hasEcc=L.some(r=>r.ecc!=null);
- return `<div class="va-card va-head"><div class="va-score" style="--p:${R.score}%"><b>${R.score}</b><small>/100</small></div><div><h3>${esc2(R.name)}</h3><p>${R.hold?`${R.secs} s in buona posizione su ${R.tot} s`:`${R.reps} ripetizioni`}${R.loss!=null?` · calo di velocità ${R.loss}%`:''}</p>${R.rir?`<p class="va-small">Ripetizioni in riserva, stima${R.lossSrc==='durata'?' grezza dai tempi':' dalla velocità di salita'}: ${R.rir}.</p>`:''}</div></div>
- <div class="lr-kpis">${R.hold?kpi(R.secs+' s','tenuti bene')+kpi(R.tot+' s','totali')+kpi(R.issues.length,'tipi di errore'):kpi(R.reps,'ripetizioni')+kpi(L.filter(r=>!Object.keys(r.iss).length).length,'senza errori')+(R.depthAvg!=null?kpi(R.depthAvg+'°',R.lbl.toLowerCase()+' medio'):'')+(hasEcc?kpi(R.eccAvg+' s','discesa media'):'')+(R.durAvg!=null?kpi(R.durAvg+' s','per ripetizione'):'')}</div>
- ${!R.hold&&L.length?`<div class="va-card"><h3>Punti per ripetizione</h3>${bars(L.map(r=>r.score),{max:100,cls:sc,fmt:v=>v,unit:' punti',title:'Punti per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>85 e oltre <i class="y"></i>70-84 <i class="r"></i>sotto 70</p></div>
+ return `<div class="va-card va-head"><div class="va-score" style="--p:${R.score??0}%"><b>${R.score??'–'}</b><small>${R.score!=null?'/100':'tecnica'}</small></div><div><h3>${esc2(R.name)}</h3><p>${R.hold?`${R.secs} s in buona posizione su ${R.tot} s`:`${R.reps} ripetizioni`}${R.loss!=null?` · calo di velocità ${R.loss}%`:''}</p>${R.rir?`<p class="va-small">Ripetizioni in riserva, stima${R.lossSrc==='durata'?' grezza dai tempi':R.lossSrc==='bilanciere'?' dalla velocità del bilanciere':' dalla velocità di salita'}: ${R.rir}.</p>`:''}</div></div>
+ <div class="lr-kpis">${R.hold?kpi(R.secs+' s','tenuti bene')+kpi(R.tot+' s','totali')+kpi(R.issues.length,'tipi di errore'):kpi(R.reps,'ripetizioni')+(R.judged?kpi(L.filter(r=>r.score!=null&&!Object.keys(r.iss).length).length,'senza errori'):'')+(R.depthAvg!=null?kpi(R.depthAvg+'°',R.lbl.toLowerCase()+' medio'):'')+(R.velAvg!=null?kpi(R.velAvg.toFixed(2).replace('.',','),'m/s in salita'):'')+(hasEcc?kpi(R.eccAvg+' s','discesa media'):'')+(R.durAvg!=null?kpi(R.durAvg+' s','per ripetizione'):'')}</div>
+ ${barHtml(R)}${!R.hold&&L.length?`<div class="va-card"><h3>Punti per ripetizione</h3>${bars(L.map(r=>r.score),{max:100,cls:sc,fmt:v=>v,unit:' punti',title:'Punti per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>85 e oltre <i class="y"></i>70-84 <i class="r"></i>sotto 70</p></div>
  ${hasEcc?`<div class="va-card"><h3>Tempo di discesa</h3>${bars(L.map(r=>r.ecc),{cls:eccCls,fmt:v=>(+v).toFixed(1),unit:' s',title:'Tempo di discesa per ripetizione'})}<p class="va-small lr-leg"><i class="g"></i>1,5 s e oltre <i class="y"></i>0,9-1,4 s <i class="r"></i>troppo veloce</p></div>`:''}
  <div class="va-card"><h3>${hasCon?'Tempo di salita':'Durata di ogni ripetizione'}</h3>${bars(L.map((r,i)=>hasCon?r.con:(i?r.dur:null)),{fmt:v=>(+v).toFixed(1),unit:' s',title:'Tempi per ripetizione'})}<p class="va-small">${hasCon?'Se la salita si allunga, stai rallentando: è il segnale della fatica.':hasEcc?'Comprende discesa, salita e pause. La prima ripetizione non ha un tempo di riferimento.':'Barre che crescono verso la fine = stai rallentando. La prima ripetizione non ha un tempo di riferimento.'}</p></div>
- <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${esc2(R.lbl)}</th>${hasEcc?'<th>Discesa</th>':''}<th>${hasCon?'Salita':'Durata'}</th><th>Errori</th><th>Punti</th></tr>${L.map((r,i)=>`<tr><td>${r.n}</td><td>${r.depth!=null?r.depth+'°':'–'}</td>${hasEcc?`<td>${r.ecc!=null?`<span class="${eccCls(r.ecc)}">${r.ecc} s</span>`:'–'}</td>`:''}<td>${hasCon?(r.con!=null?r.con+' s':'–'):(i?r.dur+' s':'–')}</td><td class="lr-e">${Object.entries(r.iss).map(([k,l])=>`<span class="${l>1?'r':'y'}">${esc2(shortT(R,k))}</span>`).join(' ')||'<span class="g">nessuno</span>'}</td><td><b class="${sc(r.score)}">${r.score}</b></td></tr>`).join('')}</table></div>`:''}
+ <div class="va-card"><h3>Ripetizione per ripetizione</h3><table class="va-t"><tr><th>#</th><th>${esc2(R.lbl)}</th>${hasEcc?'<th>Discesa</th>':''}<th>${hasCon?'Salita':'Durata'}</th><th>Errori</th><th>Punti</th></tr>${L.map((r,i)=>`<tr><td>${r.n}</td><td>${r.depth!=null?r.depth+'°':'–'}</td>${hasEcc?`<td>${r.ecc!=null?`<span class="${eccCls(r.ecc)}">${r.ecc} s</span>`:'–'}</td>`:''}<td>${hasCon?(r.con!=null?r.con+' s':'–'):(i?r.dur+' s':'–')}</td><td class="lr-e">${Object.entries(r.iss).map(([k,l])=>`<span class="${l>1?'r':'y'}">${esc2(shortT(R,k))}</span>`).join(' ')||(r.score!=null?'<span class="g">nessuno</span>':'non visto')}</td><td>${r.score!=null?`<b class="${sc(r.score)}">${r.score}</b>`:'–'}</td></tr>`).join('')}</table></div>`:''}
  <div class="va-card"><h3>Dove hai fatto bene</h3>${R.good.length?`<ul>${R.good.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:'<p class="va-small">Questa volta niente da segnalare in positivo: la prossima andrà meglio.</p>'}</div>
- <div class="va-card"><h3>Dove puoi migliorare</h3>${R.bad.length||R.romVar?`<ul>${R.bad.map(x=>`<li><b class="${x.lvl>1?'lr-r':'lr-y'}">${x.lvl>1?'Da correggere':'Attenzione'}</b> ${esc2(x.t)}<br><span class="va-small">${R.hold?x.n+' segnalazioni':`${x.n} su ${R.reps} ripetizioni (${x.reps.slice(0,8).join(', ')}${x.reps.length>8?'…':''})`}${x.where.length?' · dove: '+esc2(x.where.join(', ')):''}</span></li>`).join('')}${R.romVar?`<li><b class="lr-y">Attenzione</b> Ampiezza variabile tra le ripetizioni (±${R.depthSd}°).</li>`:''}</ul>`:'<p>Nessun errore rilevato. Ottimo lavoro.</p>'}</div>
+ <div class="va-card"><h3>Dove puoi migliorare</h3>${R.bad.length||R.romVar?`<ul>${R.bad.map(x=>`<li><b class="${x.lvl>1?'lr-r':'lr-y'}">${x.lvl>1?'Da correggere':'Attenzione'}</b> ${esc2(x.t)}<br><span class="va-small">${R.hold?x.n+' segnalazioni':`${x.n} su ${R.reps} ripetizioni (${x.reps.slice(0,8).join(', ')}${x.reps.length>8?'…':''})`}${x.where.length?' · dove: '+esc2(x.where.join(', ')):''}</span></li>`).join('')}${R.romVar?`<li><b class="lr-y">Attenzione</b> Ampiezza variabile tra le ripetizioni (±${R.depthSd}°).</li>`:''}</ul>`:R.judged===0?'<p>Non ti ho visto abbastanza per giudicare la tecnica.</p>':'<p>Nessun errore rilevato. Ottimo lavoro.</p>'}</div>
  <div class="va-card lr-tip"><div class="orb" aria-hidden="true"></div><div><h3>Il consiglio di Valerio</h3><p>${esc2(R.tip)}</p></div></div>
  <p class="va-small">Misure dalla fotocamera: indicative, non da strumento. Con dolore fermati e chiedi a un professionista.</p>`}
 const shortT=(R,k)=>({depth:'ampiezza',fast:'troppo veloce',lock:'chiusura',asym:'asimmetria',back:'schiena',elbow:'gomito',kneebend:'ginocchia piegate',low:'troppo basso',swing:'slancio',torso:'busto',valgo:'ginocchia in dentro',flare:'gomiti aperti',high:'gamba alta',rot:'rotazione',tilt:'spalle',lean:'busto',hips:'bacino',arms:'braccia',sway:'equilibrio',deep:'troppo basso'}[k]||(R.issues.find(x=>x.k===k)?.t||k).split(/[:,.]/)[0].toLowerCase().slice(0,22));
