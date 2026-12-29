@@ -4,6 +4,7 @@ Prototipo di app di allenamento integrato: forza in palestra, valutazione funzio
 
 - PWA installabile, funziona offline, dati salvati sul dispositivo.
 - Valerio dal vivo: stima della postura sul telefono con MediaPipe Pose Landmarker (modello e runtime in `vendor/`), conteggio ripetizioni, angoli e correzioni vocali in italiano. Nessuna immagine lascia il dispositivo.
+- Bilanciere (`bar.js`): in squat, panca e stacco segue il disco visto di lato, disegna la traiettoria, misura la velocità di salita e avvisa quando il calo supera la soglia scelta.
 
 Non è un dispositivo medico e non sostituisce un professionista sanitario.
 

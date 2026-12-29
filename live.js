@@ -72,7 +72,7 @@ export const NEED={squat:{req:['h','k','a'],opt:['s'],lbl:'anca, ginocchio e cav
  push:{req:['s','e','w','h'],opt:['a','k'],lbl:'spalla, gomito, polso e anca',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
  press:{req:[],opt:[],lbl:'spalle, gomiti e polsi',place:'Telefono di fronte a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  plank:{req:['s','h'],opt:['a','k'],lbl:'spalla, anca e ginocchio o caviglia',place:'Telefono a terra in orizzontale, di lato, a 1,5-2 metri.'},
- raise:{req:[],opt:[],lbl:'spalle, gomiti e anche',place:'Telefono di fronte a te, in verticale, a 1,5-2 metri: dalla testa alle anche.'},
+ raise:{req:[],opt:[],lbl:'spalla, gomito e anca del braccio che lavora',place:'Telefono di fronte a te, in verticale, a 1,5-2 metri: dalla testa alle anche. Puoi lavorare con due braccia o con uno solo.'},
  curl:{req:['s','e','w','h'],opt:[],lbl:'spalla, gomito e polso',place:'Telefono di lato a te, in verticale, a 1,5 metri: dalla testa alle anche.'},
  bench:{req:['s','e','w','h'],opt:[],lbl:'spalla, gomito, polso e anca',place:'Telefono di lato alla panca, all’altezza della panca, a 1,5-2 metri: dalla testa alle anche.'},
  row:{req:['s','e','w','h'],opt:['k','a'],lbl:'spalla, gomito, polso e anca',place:'Telefono di lato, all’altezza delle anche, a 1,5-2 metri.'},
@@ -190,13 +190,20 @@ export function makeAnalyzer(mode0){const [mode,SUB]=String(mode0).split(':');co
    if(st.phase==='up'){st.max=Math.max(st.max,el);if(wr>sh-.02)st.phase='down'}
    if(st.reps===0&&st.phase==='up'&&wr>sh-.02)st.phase='down';
    if(vv(p,L.lh)&&vv(p,L.rh)){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l=sev(lean,12,20);if(l)issue('lean','Non inarcare la schiena: addome e glutei attivi',l,[[L.ls,L.lh],[L.rs,L.rh]])}}
-  else if(mode==='raise'){if(![L.ls,L.rs,L.le,L.re,L.lh,L.rh].every(i=>vv(p,i)))return{need:true,miss:['s','e','h']};
-   const ab=sm('a',(ang(p[L.lh],p[L.ls],p[L.le])+ang(p[L.rh],p[L.rs],p[L.re]))/2);m={Braccia:ab};const ARM=[[L.ls,L.le],[L.le,L.lw],[L.rs,L.re],[L.re,L.rw]];
-   if(st.phase==='up'&&ab>60){st.phase='top';st.max=0}
+  else if(mode==='raise'){
+   // ogni braccio per conto suo: vale anche l'alzata con un braccio solo, mentre l'altro è fermo, si appoggia o non si vede
+   const AR=[{k:'l',s:L.ls,e:L.le,w:L.lw,h:L.lh},{k:'r',s:L.rs,e:L.re,w:L.rw,h:L.rh}].filter(q=>[q.s,q.e,q.h].every(i=>vv(p,i)));
+   const act=()=>AR.filter(q=>st.arms?.[q.k]);if(!AR.length||(st.phase==='top'&&!act().length))return{need:true,miss:['s','e','h']};
+   st.lo=st.lo||{};for(const q of AR){q.raw=ang(p[q.h],p[q.s],p[q.e]);q.a=sm('a'+q.k,q.raw);st.lo[q.k]=Math.min((st.lo[q.k]??999)+dt*.003,q.a);q.rise=q.a-st.lo[q.k]}
+   const both=[L.ls,L.rs,L.lh,L.rh].every(i=>vv(p,i));let lean=null;if(both){const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);lean=Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI}
+   if(st.phase==='up'&&AR.some(q=>q.a>60&&q.rise>30)){st.phase='top';st.max=0;st.arms={};st.lean0=lean}
+   if(st.phase==='top')for(const q of AR)if(q.rise>25)st.arms[q.k]=1;
+   const on=act().length?act():AR,ab=on.reduce((t,q)=>t+q.a,0)/on.length,uni=on.length===1,ARM=on.flatMap(q=>[[q.s,q.e],[q.e,q.w]]);m={[uni&&st.arms?'Braccio':'Braccia']:ab};
    if(st.phase==='top'){st.max=Math.max(st.max,ab);const l=ab>118?2:ab>102?1:0;if(l)issue('high','Fermati all’altezza delle spalle',l,ARM);
-    const df=Math.abs(ang(p[L.lh],p[L.ls],p[L.le])-ang(p[L.rh],p[L.rs],p[L.re]));if(df>18)issue('asym','Sali uguale con le due braccia',df>28?2:1,ARM);
-    if(ab<30){st.phase='up';st.depths.push(st.max);repDone(()=>{if(st.max<70)issue('depth','Sali fino all’altezza delle spalle',1,ARM)})}}
-   const hc=mid(p[L.lh],p[L.rh]),sc=mid(p[L.ls],p[L.rs]);const lean=Math.abs(Math.atan2(sc.x-hc.x,hc.y-sc.y)*180/Math.PI);const l2=sev(lean,10,18);if(l2)issue('swing','Niente slancio: busto fermo',l2,[[L.ls,L.lh],[L.rs,L.rh]])}
+    if(!uni){const df=Math.abs(on[0].raw-on[1].raw);if(df>18)issue('asym','Sali uguale con le due braccia',df>28?2:1,ARM)}
+    if(on.every(q=>q.a<Math.max(30,Math.min(45,st.lo[q.k]+10)))){st.phase='up';st.depths.push(st.max);repDone(()=>{if(st.max<70)issue('depth','Sali fino all’altezza delle spalle',1,ARM)})}}
+   // con un braccio solo ci si può inclinare apposta: conta quanto ti muovi, non quanto sei inclinato
+   if(lean!=null){const x=uni&&st.arms?(st.phase==='top'&&st.lean0!=null?Math.abs(lean-st.lean0):0):Math.abs(lean);const l2=sev(x,10,18);if(l2)issue('swing','Niente slancio: busto fermo',l2,[[L.ls,L.lh],[L.rs,L.rh]])}}
   else if(mode==='curl'){const el=sm('e',ang(p[S.s],p[S.e],p[S.w]));m={Gomito:el};
    if(st.phase==='up'&&el<120){st.phase='down';st.min=999}
    if(st.phase==='down'){st.min=Math.min(st.min,el);if(el>150){st.phase='up';const d=st.min;st.depths.push(d);repDone(()=>{if(d>70)issue('depth','Chiudi di più il gomito in alto',1,[[S.e,S.w]])})}}
