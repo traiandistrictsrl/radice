@@ -1,6 +1,6 @@
 // Valerio dal vivo: stima della postura sul dispositivo (MediaPipe Pose Landmarker),
 // conteggio ripetizioni, angoli e correzioni vocali. Nessun dato lascia il telefono.
-import {FilesetResolver,PoseLandmarker} from './vendor/vision_bundle.mjs';
+import {FilesetResolver,PoseLandmarker,HandLandmarker} from './vendor/vision_bundle.mjs';
 import {BAR_OF,LOSS_OPTS,DISC_OPTS,makeBar,drawBar,lossOf,shouldStop} from './bar.js';
 
 const L={nose:0,ls:11,rs:12,le:13,re:14,lw:15,rw:16,lh:23,rh:24,lk:25,rk:26,la:27,ra:28};
@@ -633,8 +633,60 @@ const TEST_INFO={
  bal:{n:'Equilibrio a occhi chiusi',place:'Telefono di fronte a te, a circa 2-3 metri, corpo intero. Mani sui fianchi, alza un piede e chiudi gli occhi: il tempo parte da solo e si ferma quando appoggi. Fai il lato peggiore.',unit:'secondi'},
  plank:{n:'Plank sugli avambracci',place:'Telefono a terra, di lato a te, a circa 2 metri. Devo vedere spalla, anca e caviglia. Il tempo conta solo quando il corpo è dritto.',unit:'secondi'},
  push:{n:'Piegamenti massimi',place:'Telefono a terra, di lato a te, a circa 2 metri. Conto solo i piegamenti completi con il corpo in linea.',unit:'piegamenti'},
- posture:{n:'Postura in piedi',place:'Telefono in verticale all’altezza del bacino (per esempio su una sedia), a 2-3 metri: devi entrare dalla testa ai piedi. Se non entri tutto tocca 0,5× in alto, se c’è. Prima 5 secondi di fronte: misuro il dislivello di spalle e bacino e se la testa è centrata. Poi 5 secondi di lato: misuro quanto testa e spalle sono avanti rispetto alla linea della caviglia. Le linee diventano arancioni o rosse dove sei fuori asse. Stai fermo e rilassato, braccia lungo i fianchi: se ti muovi il tempo si ferma.',unit:'secondi'}
+ posture:{n:'Postura in piedi',place:'Telefono in verticale all’altezza del bacino (per esempio su una sedia), a 2-3 metri: devi entrare dalla testa ai piedi. Se non entri tutto tocca 0,5× in alto, se c’è. Maglietta aderente o petto nudo, mani vuote. 1) Di fronte, fermo e rilassato, braccia lungo i fianchi e mani come cadono da sole: guardo spalle, bacino, testa, busto e quanto le braccia sono girate in dentro. 2) Gomiti piegati a 90° attaccati ai fianchi, apri gli avambracci in fuori: misuro quanto ruotano le spalle. Fermati se senti dolore. 3) Di lato: guardo testa, spalle e curva del dorso. Se ti muovi il tempo si ferma.',unit:'secondi'}
 };
+// Lettura di mani, dorso e busto per il controllo postura. Il modello di posa segue male la rotazione della mano:
+// si usa il modello delle mani sul ritaglio del polso, e la sagoma del corpo per il profilo del dorso.
+let postM=null;
+function loadPost(){return postM||=(async()=>{const base=new URL('vendor',location.href).href;const fs=await FilesetResolver.forVisionTasks(base);
+ const mk=async(C,o)=>{try{return await C.createFromOptions(fs,{...o,baseOptions:{...o.baseOptions,delegate:'GPU'}})}catch(e){return C.createFromOptions(fs,{...o,baseOptions:{...o.baseOptions,delegate:'CPU'}})}};
+ const one=p=>p.catch(()=>null);
+ const [hand,body]=await Promise.all([one(mk(HandLandmarker,{baseOptions:{modelAssetPath:base+'/hand_landmarker.task'},runningMode:'IMAGE',numHands:1,minHandDetectionConfidence:.3,minHandPresenceConfidence:.3})),one(mk(PoseLandmarker,{baseOptions:{modelAssetPath:base+'/pose_landmarker_lite.task'},runningMode:'IMAGE',numPoses:1,outputSegmentationMasks:true}))]);
+ if(!hand||!body)postM=null;return{hand,body}})()}
+const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const deg=r=>r*180/Math.PI;const med=L=>{const a=[...L].sort((x,y)=>x-y);return a.length?a.length%2?a[a.length>>1]:(a[a.length/2-1]+a[a.length/2])/2:null};
+// Angolo del dorso della mano verso il davanti: 0° = pollice in avanti, 90° = dorso tutto in avanti. left = mano sinistra della persona.
+export function handAngle(r,left){const p=r?.landmarks?.[0],w=r?.worldLandmarks?.[0],h=(r?.handedness||r?.handednesses)?.[0]?.[0];if(!p||!w||!h)return null;
+ if(h.categoryName!==(left?'Left':'Right')||h.score<.6)return null;if(p[9].y<=p[0].y)return null;
+ const a=deg(Math.atan2((w[17].x-w[5].x)*(left?1:-1),w[17].z-w[5].z));return a>-30&&a<110?a:null}
+function readHand(M,v,e,w,left){const l=Math.hypot(w.x-e.x,w.y-e.y);if(l<20)return null;const c=M.c1||=cv(384,384);const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,384,384);const r=.65*l;x.drawImage(v,w.x-r,w.y+.3*l-r,2*r,2*r,0,0,384,384);return handAngle(M.hand.detect(c),left)}
+const small=(M,v,W,H,flip)=>{const h=640,w=Math.round(640*W/H/2)*2;const c=M.c2&&M.c2.width===w?M.c2:(M.c2=cv(w,h));const x=c.getContext('2d');x.save();if(flip){x.translate(w,0);x.scale(-1,1)}x.drawImage(v,0,0,w,h);x.restore();return c};
+export const yawOf=w=>{const f=(a,b)=>deg(Math.atan2(w[a].z-w[b].z,w[a].x-w[b].x));return f(11,12)-f(23,24)};
+// Rotazione del busto sul bacino: media tra immagine normale e specchiata, così l'errore fisso del modello si annulla.
+function readYaw(M,v,W,H){const one=f=>{const r=M.body.detect(small(M,v,W,H,f));const w=r.worldLandmarks?.[0];r.close?.();return w?yawOf(w):null};const a=one(false),b=one(true);return a==null||b==null?null:(a-b)/2}
+// Curva del dorso dalla sagoma di lato: sporgenza massima rispetto alla corda tra base del collo e zona lombare, in % della corda.
+export function backCurve(a,mw,mh,p){const vs=L=>L.reduce((s,i)=>s+(p[i].visibility||0),0);const [s,h,e]=vs([11,23,7])>=vs([12,24,8])?[11,23,7]:[12,24,8];const dir=p[0].x>p[e].x?1:-1;const ys=p[s].y*mh,T=p[h].y*mh-ys;if(T<40)return null;
+ const y0=Math.max(0,Math.round(ys-.25*T)),y1=Math.min(mh-1,Math.round(ys+.75*T));const x0=Math.round(p[s].x*mw);const pts=[];
+ for(let y=y0;y<=y1;y++){const o=y*mw;let x=x0;if(a[o+x]<.5){let k=0;while(k<.35*T&&!(a[o+x+dir*k]>=.5))k++;if(k>=.35*T)return null;x+=dir*k}
+  while(x-dir>=0&&x-dir<mw&&a[o+x-dir]>=.5)x-=dir;if(x-dir<0||x-dir>=mw)return null;const i=a[o+x],u=a[o+x-dir];pts.push({x:x-dir*((i-.5)/((i-u)||1)),y})}
+ for(let i=1;i<pts.length;i++)if(Math.abs(pts[i].x-pts[i-1].x)>.06*T)return null;
+ const A=pts[0],B=pts[pts.length-1],L=Math.hypot(B.x-A.x,B.y-A.y)||1;let m=0,mi=0;pts.forEach((q,i)=>{const d=((B.x-A.x)*(q.y-A.y)-(B.y-A.y)*(q.x-A.x))/L*dir;if(d>m){m=d;mi=i}});
+ return{v:m/L*100,pts:pts.map(q=>({x:q.x/mw,y:q.y/mh})),i:mi}}
+function readBack(M,v,W,H){const c=small(M,v,W,H,false);const r=M.body.detect(c);let o=null;const m=r.segmentationMasks?.[0],p=r.landmarks?.[0];if(m&&p)o=backCurve(m.getAsFloat32Array(),m.width,m.height,p);r.close?.();return o}
+// Rotazione esterna a gomito piegato: arcoseno dello spostamento laterale del polso sulla lunghezza dell'avambraccio.
+export function erAngle(e,w,L,out){const dy=w.y-e.y;const l=Math.sqrt(Math.max(1,L*L-dy*dy));return deg(Math.asin(Math.max(-1,Math.min(1,(w.x-e.x)*out/l))))}
+export const POST_T={mano:[35,50],er:[40,30],dorso:[13,16],busto:[8,12]};
+const erT=x=>x>60?'oltre 60°':Math.max(0,Math.round(x))+'°';
+// Dalle misure alle frasi e alle zone da correggere (flags)
+export function postureFindings(V){const good=[],bad=[],flags=[];const F=f=>{if(!flags.includes(f))flags.push(f)};
+ if(Math.abs(V.spalle)>2.5)bad.push(`Spalla ${V.spalle>0?'sinistra':'destra'} più bassa di circa ${Math.abs(V.spalle).toFixed(1)}°`);else good.push('Spalle allo stesso livello');
+ if(Math.abs(V.bacino)>2.5)bad.push(`Bacino più basso a ${V.bacino>0?'sinistra':'destra'} di circa ${Math.abs(V.bacino).toFixed(1)}°`);else good.push('Bacino in bolla');
+ if(Math.abs(V.lato)>.12)bad.push(`Testa spostata verso ${V.lato>0?'un lato':'l’altro lato'}`);
+ const S=[['sinistra','sinistro',V.manoS,V.erS],['destra','destro',V.manoD,V.erD]].map(([f,m,h,e])=>({f,m,h,e,hi:h!=null&&h>POST_T.mano[0],lo:e!=null&&e<POST_T.er[0]}));
+ for(const s of S){const H=s.h!=null?Math.round(s.h):null;
+  if(s.hi&&s.lo){bad.push(`Spalla ${s.f} intraruotata: a riposo il dorso della mano guarda avanti (${H}°) e la rotazione in fuori si ferma a ${erT(s.e)}`);F('spalle')}
+  else if(s.hi&&s.e!=null){bad.push(`Braccio ${s.m} girato in dentro a riposo (${H}°), ma la spalla ruota ${s.e<50?'abbastanza':'bene'} in fuori (${erT(s.e)}): sembra più un’abitudine che una rigidità`);F('spalle')}
+  else if(s.hi){bad.push(`Braccio ${s.m} girato in dentro a riposo (${H}°). Senza la prova di rotazione non so dire se viene dalla spalla o dall’avambraccio`);F('spalle')}
+  else if(s.lo){bad.push(`Spalla ${s.f} rigida in rotazione esterna: ${erT(s.e)}, la media è circa 55°`);F('spalle')}}
+ if(S.every(s=>!s.hi&&!s.lo)&&S.every(s=>s.h!=null))good.push(S.every(s=>s.e!=null)?'Braccia non intraruotate, spalle libere di ruotare in fuori':'Braccia non intraruotate a riposo');
+ else if(S.every(s=>!s.lo&&s.e!=null))good.push('Spalle libere di ruotare in fuori');
+ if(S[0].e!=null&&S[1].e!=null&&Math.abs(Math.min(60,S[0].e)-Math.min(60,S[1].e))>12){bad.push(`Le due spalle ruotano in modo diverso: sinistra ${erT(S[0].e)}, destra ${erT(S[1].e)}`);F('spalle')}
+ if(V.busto!=null){if(Math.abs(V.busto)>POST_T.busto[0]){bad.push(`Busto ruotato verso ${V.busto>0?'sinistra':'destra'} rispetto al bacino di circa ${Math.abs(V.busto).toFixed(0)}°`);F('busto')}else good.push('Busto in linea con il bacino')}
+ if(V.testa>4){bad.push(`Testa in avanti: orecchio circa ${V.testa.toFixed(0)}% dell’altezza davanti alla spalla`);F('testa')}else good.push('Testa sopra le spalle');
+ if(V.avanti>4){bad.push('Spalle in avanti rispetto alle anche');F('dorso')}else if(V.avanti<-4)bad.push('Busto spostato indietro rispetto alle anche');
+ if(V.dorso!=null){if(V.dorso>POST_T.dorso[0]){bad.push(`Dorso ${V.dorso>POST_T.dorso[1]?'molto ':''}curvo in avanti (curva ${V.dorso.toFixed(0)}%, riferimento 13%)`);F('dorso')}else good.push('Curva del dorso nella norma')}
+ const na=[];if(S.some(s=>s.h==null))na.push('rotazione '+(S.every(s=>s.h==null)?'delle mani':'della mano '+S.find(s=>s.h==null).f));if(S.some(s=>s.e==null))na.push('rotazione esterna delle spalle');if(V.busto==null)na.push('rotazione del busto');if(V.dorso==null)na.push('curva del dorso');
+ return{good,bad,flags,na}}
 export const TESTS_CAM=Object.keys(TEST_INFO);
 export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[test];
  const root=document.createElement('div');root.id='live';root.innerHTML=`
@@ -642,7 +694,7 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
  <div class="lv-stage"><video id="ltV" playsinline muted autoplay></video><canvas id="ltC"></canvas>
  <div class="lv-guide" id="ltG" style="display:block"><b>Come mettere il telefono</b><p>${esc2(I.place)}</p><button class="lv-b lv-pri" id="ltOk" style="width:100%">Ho capito</button></div>
  <div class="lv-count"><b id="ltN">–</b><span>${esc2(I.unit)}</span></div><div class="lv-m" id="ltM" style="display:none"></div><div class="lv-lvl" id="ltLvl"></div><div class="lv-cue" id="ltCue"></div><div class="lv-msg" id="ltMsg"></div></div>
- <div class="lv-bot"><button id="ltRe" class="lv-b">Ricomincia</button><button id="ltUse" class="lv-b lv-pri" disabled>Guarda il risultato</button></div>`;
+ <div class="lv-bot"><button id="ltRe" class="lv-b">Ricomincia</button><button id="ltSkip" class="lv-b" hidden>Salta la prova</button><button id="ltUse" class="lv-b lv-pri" disabled>Guarda il risultato</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#ltV'),c=$('#ltC'),ctx=c.getContext('2d');let facing=test==='bal'||test==='posture'?'user':'environment',stream=null,raf=0,stopped=false;
  const msg=t=>{$('#ltMsg').textContent=t||'';$('#ltMsg').style.display=t?'block':'none'};const cue=t=>{$('#ltCue').textContent=t||''};
@@ -656,20 +708,25 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
   if(L2.zoomMin&&tr){zoomOn=!zoomOn;try{await tr.applyConstraints({advanced:[{zoom:zoomOn?L2.zoomMin:1}]});b.textContent=zoomOn?'1×':'0,5×';msg(zoomOn?'Grandangolo attivo':'Zoom normale');setTimeout(()=>msg(''),1500)}catch(e){zoomOn=!zoomOn}return}
   if(L2.cams.length>1){const cur=devId||tr?.getSettings().deviceId;const i=L2.cams.findIndex(d=>d.deviceId===cur);devId=L2.cams[(i+1)%L2.cams.length].deviceId;try{await cam();msg('Obiettivo '+(L2.cams.findIndex(d=>d.deviceId===devId)+1)+' di '+L2.cams.length+'. Tocca ancora per cambiare.');setTimeout(()=>msg(''),2500)}catch(e){devId=null;msg('Questo obiettivo non si apre')}}};
  $('#ltFlip').onclick=async()=>{devId=null;facing=facing==='user'?'environment':'user';try{await cam()}catch(e){msg('Non riesco a cambiare fotocamera')}};
- let st,res=null;const reset=()=>{st={t0:0,reps:0,phase:'up',best:null,cur:null,hold:0,on:false,off:0,tries:[],fmax:null,okRun:0,post:{phase:'front',fr:[],sd:[]}};res=null;$('#ltUse').disabled=true;$('#ltN').textContent='–';cue('');$('#ltM').style.display='none'};reset();
+ let st,res=null;const reset=()=>{st={t0:0,reps:0,phase:'up',best:null,cur:null,hold:0,on:false,off:0,tries:[],fmax:null,okRun:0,post:{phase:'front',fr:[],sd:[],hs:[],hd:[],yw:[],bk:[],er:{t:0,mS:null,mD:null,L:[]}}};$('#ltSkip').hidden=true;res=null;$('#ltUse').disabled=true;$('#ltN').textContent='–';cue('');$('#ltM').style.display='none'};reset();
  $('#ltRe').onclick=reset;
  $('#ltUse').onclick=()=>{if(!res)return;const o=document.createElement('div');o.className='lv-rep';const V=res.vals;const C=(x,a,b)=>x<=a?'#5fd3c4':x<=b?'#ffb03d':'#ff5a5a';
-  const rows=V?[['Dislivello spalle',Math.abs(V.spalle).toFixed(1)+'°',C(Math.abs(V.spalle),2.5,4)],['Dislivello bacino',Math.abs(V.bacino).toFixed(1)+'°',C(Math.abs(V.bacino),2.5,4)],['Testa in avanti',Math.max(0,V.testa).toFixed(0)+'%',C(Math.max(0,V.testa),4,7)],['Spalle avanti',(V.avanti??0).toFixed(0)+'%',C(Math.abs(V.avanti??0),4,7)]]:[];
+  const rows=V?[['Dislivello spalle',Math.abs(V.spalle).toFixed(1)+'°',C(Math.abs(V.spalle),2.5,4)],['Dislivello bacino',Math.abs(V.bacino).toFixed(1)+'°',C(Math.abs(V.bacino),2.5,4)],['Testa in avanti',Math.max(0,V.testa).toFixed(0)+'%',C(Math.max(0,V.testa),4,7)],['Spalle avanti',(V.avanti??0).toFixed(0)+'%',C(Math.abs(V.avanti??0),4,7)],...[['Braccio sinistro girato in dentro',V.manoS],['Braccio destro girato in dentro',V.manoD]].filter(x=>x[1]!=null).map(([l,x])=>[l,Math.max(0,Math.round(x))+'°',C(x,...POST_T.mano)]),...[['Rotazione in fuori, spalla sinistra',V.erS],['Rotazione in fuori, spalla destra',V.erD]].filter(x=>x[1]!=null).map(([l,x])=>[l,erT(x),C(-x,-POST_T.er[0],-POST_T.er[1])]),...(V.busto!=null?[['Busto ruotato sul bacino',Math.abs(V.busto).toFixed(0)+'°',C(Math.abs(V.busto),...POST_T.busto)]]:[]),...(V.dorso!=null?[['Curva del dorso',V.dorso.toFixed(0)+'%',C(V.dorso,...POST_T.dorso)]]:[])]:[];
   o.innerHTML=`<div class="lv-rep-h"><b>${esc2(I.n)}: risultato</b><button class="lv-i" id="lrX" aria-label="Torna alla fotocamera">✕</button></div><div class="va-body" style="padding:6px 16px;overflow:auto;flex:1">
   ${res.value!=null&&!V?`<p style="font-size:44px;font-weight:800;margin:8px 0">${esc2(res.value)}<small style="font-size:16px;opacity:.7"> ${esc2(I.unit)}</small></p>`:''}<p style="font-size:18px">${esc2(res.text)}</p>
   ${rows.length?`<table style="width:100%;border-collapse:collapse;font-size:17px">${rows.map(r=>`<tr><td style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)">${r[0]}</td><td style="text-align:right;font-weight:800;color:${r[2]}">${r[1]}</td></tr>`).join('')}</table>`:''}
   ${res.good?.length?`<h3>Va bene</h3><ul>${res.good.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:''}${res.bad?.length?`<h3>Da migliorare</h3><ul>${res.bad.map(x=>`<li>${esc2(x)}</li>`).join('')}</ul>`:''}
+  ${res.na?.length?`<p style="opacity:.7;font-size:14px">Non misurato, perché non si leggeva bene: ${esc2(res.na.join(', '))}.</p>`:''}
   ${res.tilt!=null?`<p style="opacity:.7;font-size:14px">Telefono durante la misura: inclinato al massimo di ${res.tilt.toFixed(1)}°.</p>`:'<p style="opacity:.7;font-size:14px">Inclinazione del telefono non letta da questo dispositivo: il risultato vale solo se il telefono era dritto.</p>'}
   <p style="opacity:.7;font-size:14px">Stima dalla fotocamera, non una diagnosi.</p></div><div class="lv-rep-b"><button class="lv-b" id="lrRe">Rifai</button><button class="lv-b lv-pri" id="lrOk">Salva il risultato</button></div>`;
   root.appendChild(o);o.querySelector('#lrX').onclick=()=>o.remove();o.querySelector('#lrRe').onclick=()=>{o.remove();reset()};o.querySelector('#lrOk').onclick=()=>{close();onResult?.(res)}};
+ $('#ltSkip').onclick=()=>{const q=st.post;if(q.phase==='er'){q.er.skip=true;toSide()}};
+ const toSide=()=>{const q=st.post;q.phase='side';q.win=[];q.last=null;$('#ltSkip').hidden=true;$('#ltN').textContent='–';say('Bene. Ora girati di lato, con il fianco verso il telefono, braccia rilassate.','side',0);cue('Ora girati di lato')};
+ let PM=null;
  const setRes=r=>{if(st.tmax!=null)r.tilt=st.tmax;res=r;$('#ltUse').disabled=false};
  try{await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Serve la connessione la prima volta.');return}msg('');
+ if(test==='posture')Promise.race([loadPost(),new Promise(z=>setTimeout(()=>z({}),30000))]).then(m=>{PM=m||{}},()=>{PM={}});
  const sideIdx=p=>{const l=[11,23,25,27].reduce((s,i)=>s+(p[i]?.visibility||0),0),r=[12,24,26,28].reduce((s,i)=>s+(p[i]?.visibility||0),0);return l>=r?{s:11,e:13,w:15,h:23,k:25,a:27,ear:7}:{s:12,e:14,w:16,h:24,k:26,a:28,ear:8}};
  let tPrev=0;
  const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(v.readyState<2||$('#ltG').style.display!=='none')return;const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
@@ -717,25 +774,36 @@ export async function openTest({test='squat',onResult}={}){const I=TEST_INFO[tes
     dash({x:P(11).x,y:ms.y},{x:P(12).x,y:ms.y});dash({x:P(23).x,y:mh.y},{x:P(24).x,y:mh.y});seg(P(11),P(12),cS);seg(P(23),P(24),cH);seg(P(0),ms,cD,6);
     panel([['Spalle',Math.abs(sh).toFixed(1)+'°'+(Math.abs(sh)>1?' ('+side(sh)+' più bassa)':''),cS],['Bacino',Math.abs(hp).toFixed(1)+'°'+(Math.abs(hp)>1?' ('+side(hp)+' più basso)':''),cH],['Testa',Math.abs(hd)<=.12?'centrata':'spostata',cD]]);
     if(!still(ms)){cue('Stai fermo, braccia lungo i fianchi');return}
+    if(!PM){cue('Preparo la lettura di mani e dorso, un attimo');return}
+    const now=performance.now();const L1=Math.hypot(P(13).x-P(15).x,P(13).y-P(15).y),L2=Math.hypot(P(14).x-P(16).x,P(14).y-P(16).y);const armOk=(s,e,w,l)=>ok([s,e,w])&&P(w).y>P(e).y&&P(e).y>P(s).y&&Math.abs(P(w).x-P(e).x)<.5*l;
+    if(!armOk(11,13,15,L1)||!armOk(12,14,16,L2)){cue('Lascia cadere le braccia lungo i fianchi');return}
+    q.er.L.push({l:L1,r:L2,t:Math.abs(mh.y-ms.y)});
+    if(now-(q.tk||0)>180){q.tk=now;q.ti=(q.ti||0)+1;try{const j=q.ti%3;if(j<2&&PM.hand){const a=readHand(PM,v,P(j?14:13),P(j?16:15),!j);if(a!=null)(j?q.hd:q.hs).push(a)}else if(j===2&&PM.body){const y=readYaw(PM,v,W,H);if(y!=null)q.yw.push(y)}}catch(e){}}
     q.fr.push(f);q.ft=(q.ft||0)+dt;$('#ltN').textContent=Math.min(5,Math.floor(q.ft/1000))+'/5';cue('Fermo così: misuro di fronte');
-    if(q.ft>=NEED){q.phase='side';q.win=[];q.last=null;say('Bene. Ora girati di lato, con il fianco verso il telefono.','side',0);cue('Ora girati di lato')}}
+    if(q.ft>=NEED){q.phase='er';q.win=[];q.last=null;$('#ltSkip').hidden=false;$('#ltM').style.display='none';$('#ltN').textContent='–';say('Bene. Ora piega i gomiti a novanta gradi, attaccati ai fianchi, e apri gli avambracci in fuori più che puoi, senza dolore.','er',0);cue('Gomiti ai fianchi, apri gli avambracci')}}
+   else if(q.phase==='er'){if(!ok([11,12,13,14,15,16,23,24]))return cue('Di fronte: devo vedere gomiti e mani');
+    const E=q.er,out=Math.sign(P(11).x-P(12).x)||1;const tor=Math.abs((P(23).y+P(24).y-P(11).y-P(12).y)/2);const k=tor/(med(E.L.map(x=>x.t))||tor);const one=(s,e,w,l,o)=>{const L=l*k,ua=Math.hypot(P(e).x-P(s).x,P(e).y-P(s).y)||1;if(P(e).y<=P(s).y||Math.abs(P(e).x-P(s).x)>.4*ua)return{no:'Tieni i gomiti attaccati ai fianchi'};if(Math.abs(P(w).y-P(e).y)>.5*L)return{no:'Piega i gomiti a 90°, avambracci orizzontali'};return{a:erAngle(P(e),P(w),L,o)}};
+    const l=one(11,13,15,med(E.L.map(x=>x.l)),out),r=one(12,14,16,med(E.L.map(x=>x.r)),-out);if(l.no||r.no)return cue(l.no||r.no);
+    const kE=.3;E.s=E.s==null?l.a:E.s+(l.a-E.s)*kE;E.d=E.d==null?r.a:E.d+(r.a-E.d)*kE;const cl=x=>lv(-x,-POST_T.er[0],-POST_T.er[1]);seg(P(13),P(15),cl(E.s));seg(P(14),P(16),cl(E.d));panel([['Sinistra',erT(E.s),cl(E.s)],['Destra',erT(E.d),cl(E.d)]]);
+    E.n=(E.n||0)+dt;if(E.n<700)return;
+    if(E.mS==null||E.s>E.mS+3||E.d>E.mD+3){E.mS=Math.max(E.mS??-90,E.s);E.mD=Math.max(E.mD??-90,E.d);E.t=0}
+    if(E.s>E.mS-8&&E.d>E.mD-8&&Math.max(E.mS,E.mD)>10)E.t+=dt;$('#ltN').textContent=Math.min(3,Math.floor(E.t/1000))+'/3';cue(E.t>300?'Tieni così':'Apri in fuori più che puoi');
+    if(E.t>=3000)toSide()}
    else if(q.phase==='side'){if(!ok([S.ear,S.s,S.h]))return cue('Di lato: devo vedere orecchio, spalla e anca');if(!ok([S.a])&&!ok([S.k]))return cue('Allontanati: devo vedere almeno le ginocchia');let kn=false;if(!ok([S.a])){S.a=S.k;kn=true}
     const sw=Math.abs(P(11).x-P(12).x),tor=Math.abs(P(S.h).y-P(S.s).y);if(sw>.45*tor)return cue('Girati ancora: di lato al telefono');
     const dir=Math.sign(P(0).x-P(S.ear).x)||1;const bodyH=(P(S.a).y-P(S.ear).y)/(kn?.72:1)||1;const f={head:(P(S.ear).x-P(S.s).x)*dir/bodyH*100,sho:(P(S.s).x-P(S.h).x)*dir/bodyH*100};
     q.win=(q.win||[]).concat(f).slice(-20);const hf=avgW(q.win,'head'),so=avgW(q.win,'sho');const cF=lv(Math.max(0,hf),4,7),cO=lv(Math.abs(so),4,7);
     dash(P(S.a),{x:P(S.a).x,y:P(S.ear).y-.05*bodyH});seg(P(S.ear),P(S.s),cF);seg(P(S.s),P(S.h),cO);seg(P(S.h),P(S.a),'#5fd3c4',6);
-    panel([['Testa avanti',Math.max(0,hf).toFixed(0)+'%',cF],['Spalle avanti',(so>0?'+':'')+so.toFixed(0)+'%',cO]]);
+    const dc=q.bk.length?med(q.bk.slice(-7)):null;if(q.bc){const B=q.bc.pts,n=B.length-1,col=lv(dc,...POST_T.dorso);for(let i=4;i<=n;i+=4)seg({x:B[i-4].x*W,y:B[i-4].y*H},{x:B[i].x*W,y:B[i].y*H},col,7);dash({x:B[0].x*W,y:B[0].y*H},{x:B[n].x*W,y:B[n].y*H})}
+    panel([['Testa avanti',Math.max(0,hf).toFixed(0)+'%',cF],['Spalle avanti',(so>0?'+':'')+so.toFixed(0)+'%',cO],...(dc!=null?[['Curva del dorso',dc.toFixed(0)+'%',lv(dc,...POST_T.dorso)]]:[])]);
     if(!still(P(S.s))){cue('Stai fermo, guarda davanti a te');return}
+    const nb=performance.now();if(PM?.body&&nb-(q.tb||0)>350){q.tb=nb;try{q.bc=readBack(PM,v,W,H);if(q.bc)q.bk.push(q.bc.v)}catch(e){}}
     q.sd.push(f);q.st=(q.st||0)+dt;$('#ltN').textContent=Math.min(5,Math.floor(q.st/1000))+'/5';cue('Fermo così: misuro di lato');
     if(q.st>=NEED){q.phase='done';const avg=(L,k)=>L.reduce((s,x)=>s+x[k],0)/L.length;const sh=avg(q.fr,'sh'),hp=avg(q.fr,'hp'),hd=avg(q.fr,'hd'),hf=avg(q.sd,'head'),so=avg(q.sd,'sho');
-     const good=[],bad=[];const side=x=>x>0?'sinistra':'destra';
-     if(Math.abs(sh)>2.5)bad.push(`Spalla ${side(sh)} più bassa di circa ${Math.abs(sh).toFixed(1)}°`);else good.push('Spalle allo stesso livello');
-     if(Math.abs(hp)>2.5)bad.push(`Bacino più basso a ${side(hp)} di circa ${Math.abs(hp).toFixed(1)}°`);else good.push('Bacino in bolla');
-     if(Math.abs(hd)>.12)bad.push(`Testa spostata verso ${hd>0?'un lato':'l’altro lato'}`);
-     if(hf>4)bad.push(`Testa in avanti: orecchio circa ${hf.toFixed(0)}% dell’altezza davanti alla spalla`);else good.push('Testa sopra le spalle');
-     if(so>4)bad.push('Spalle in avanti rispetto alle anche');else if(so<-4)bad.push('Busto spostato indietro rispetto alle anche');
+     const M=(L,n)=>L.length>=n?+med(L).toFixed(1):null;const vals={spalle:+sh.toFixed(1),bacino:+hp.toFixed(1),testa:+hf.toFixed(1),lato:+hd.toFixed(2),avanti:+so.toFixed(1),manoS:M(q.hs,3),manoD:M(q.hd,3),erS:q.er.skip||q.er.mS==null?null:+q.er.mS.toFixed(1),erD:q.er.skip||q.er.mD==null?null:+q.er.mD.toFixed(1),busto:M(q.yw,3),dorso:M(q.bk,4)};
+     const {good,bad,flags,na}=postureFindings(vals);
      panel([['Spalle',Math.abs(sh).toFixed(1)+'°',lv(Math.abs(sh),2.5,4)],['Bacino',Math.abs(hp).toFixed(1)+'°',lv(Math.abs(hp),2.5,4)],['Testa avanti',Math.max(0,hf).toFixed(0)+'%',lv(Math.max(0,hf),4,7)],['Spalle avanti',so.toFixed(0)+'%',lv(Math.abs(so),4,7)]]);
-     setRes({text:bad.length?bad.join('; '):'Postura allineata nelle misure fatte',good,bad,vals:{spalle:+sh.toFixed(1),bacino:+hp.toFixed(1),testa:+hf.toFixed(1),lato:+hd.toFixed(2),avanti:+so.toFixed(1)}});say('Ho finito. Guarda il risultato.','end',0);cue(bad.length?bad[0]:'Postura allineata');$('#ltN').textContent='✓'}}}
+     setRes({text:bad.length?bad.join('; '):'Postura allineata nelle misure fatte',good,bad,flags,na,vals});say('Ho finito. Guarda il risultato.','end',0);cue(bad.length?bad[0]:'Postura allineata');$('#ltN').textContent='✓'}}}
  };
  raf=requestAnimationFrame(loop)}
-export const __test={setLandmarker:x=>{landmarker=x}};
+export const __test={setLandmarker:x=>{landmarker=x},setPost:x=>{postM=Promise.resolve(x)}};
