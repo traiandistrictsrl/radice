@@ -7,13 +7,13 @@ const NW=`\\d+(?:[.,]\\d+)?|${Object.keys(W).sort((a,b)=>b.length-a.length).join
 const nv=w=>w==null?null:/^\d/.test(w)?+w.replace(',','.'):W[w]??null;
 const isNum=w=>/^\d+$/.test(w)||w in W||w==='zero';
 // Domande che Valerio riconosce anche senza essere chiamato per nome (solo domande, mai comandi)
-const PLAIN=/come (posso |potrei |devo fare (a|per) )?miglior(o|are)\b|come sto andando|(cosa|dove) (sto )?sbagli(o|ando)|(quante|a quante) (ripetizioni )?(ne )?(ho fatto|ho fatte|mancano|sono arrivato)|scendo abbastanza|sto scendendo abbastanza/;
+const PLAIN=/come (posso |potrei |devo fare (a|per) )?miglior(o|are)\b|come sto andando|(cosa|dove) (sto )?sbagli(o|ando)|\bmi (senti|ascolti)\b|(quante|a quante) (ripetizioni )?(ne )?(ho fatto|ho fatte|mancano|sono arrivato)|scendo abbastanza|sto scendendo abbastanza/;
 
 /* ---------- Orecchio ---------- */
-// o: {SR, want(), speaking(), onState(s), onName(), onCall(), onHeard(testo,{named,win}), now()}
+// o: {SR, cont, want(), speaking(), onState(s,errore), onLive(testo|'voce'|'muto'), onMiss(testo), onName(), onCall(), onHeard(testo,{named,win}), now()}
 export function makeEar(o){const now=o.now||Date.now;
- let rec=null,state='off',t0=0,tEv=0,got=false,next=0,fails=0,blocked=false,base=0,dispI=-1,disp='',dispT=0,buf='',fin=false,qt=0,win=0,said=[],called=false;
- const set=s=>{if(s!==state){state=s;o.onState?.(s)}};
+ let rec=null,state='off',t0=0,tEv=0,got=false,next=0,fails=0,blocked=false,base=0,dispI=-1,disp='',dispT=0,buf='',fin=false,qt=0,win=0,said=[],called=false,up=false,err='',mute=0,spk=0;
+ const set=s=>{if(s!==state){state=s;o.onState?.(s,err)}};
  // quello che Valerio ha appena detto può rientrare dal microfono: non va preso per una domanda
  const echo=t=>{const n=now();said=said.filter(x=>x.until>n);const w=t.split(' ').filter(Boolean);if(!w.length||w.every(isNum))return true;const S=new Set(said.flatMap(x=>x.w));return w.filter(x=>S.has(x)||isNum(x)).length/w.length>=.75};
  const text=R=>{const P=[];let last=null;for(let i=base;i<R.length;i++){let t=norm(R[i][0].transcript);last=R[i];if(!t)continue;
@@ -24,23 +24,29 @@ export function makeEar(o){const now=o.now||Date.now;
   fin=!!last?.isFinal;return P.map(x=>x.t).join(' ')};
  const flush=()=>{clearTimeout(qt);const t=buf;buf='';called=false;if(!t)return;
   const m=[...t.matchAll(NAME)].pop();
-  if(m){if(said.some(x=>x.until>now()&&x.w.includes('valerio'))&&echo(t))return;const a=t.slice(m.index+m[0].length).trim(),b=t.slice(0,m.index).trim();const q=a&&!a.split(' ').every(isNum)?a:b;
+  if(m){if(said.some(x=>x.until>now()&&x.w.includes('valerio'))&&t!==m[0]&&echo(t))return;const a=t.slice(m.index+m[0].length).trim(),b=t.slice(0,m.index).trim();const q=a&&!a.split(' ').every(isNum)?a:b;
    if(!q||echo(q)&&!a){win=now()+10000;o.onName?.();return}win=0;o.onHeard(q,{named:true});return}
   if(echo(t))return;
   if(now()<win){o.onHeard(t,{win:true});return}
-  if(PLAIN.test(t))o.onHeard(t,{})};
- const start=()=>{const r=new o.SR();rec=r;t0=tEv=now();got=false;base=0;dispI=-1;disp='';buf='';r.lang='it-IT';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
-  r.onstart=()=>{if(rec===r){tEv=now();set('on')}};
-  r.onresult=e=>{if(rec!==r)return;tEv=now();got=true;fails=0;const R=e.results;buf=text(R);if(!buf)return;if(!called&&buf.match(NAME)&&!echo(buf)){called=true;o.onCall?.()}
+  if(PLAIN.test(t))o.onHeard(t,{});else o.onMiss?.(t)};
+ const start=()=>{const r=new o.SR();rec=r;t0=tEv=now();got=up=false;base=0;dispI=-1;disp='';buf='';r.lang='it-IT';r.continuous=o.cont!==false;r.interimResults=true;r.maxAlternatives=1;
+  r.onstart=()=>{if(rec===r){up=true;tEv=now();err='';set('on')}};
+  // conferma a schermo che il microfono sente una voce, anche prima delle parole
+  r.onspeechstart=()=>{if(rec===r){tEv=now();mute=0;o.onLive?.('voce')}};
+  r.onresult=e=>{if(rec!==r)return;tEv=now();got=true;fails=mute=0;const R=e.results;buf=text(R);if(!buf)return;if(!echo(buf))o.onLive?.(buf);if(!called&&buf.match(NAME)&&!echo(buf)){called=true;o.onCall?.()}
    clearTimeout(qt);const n=R.length,f=fin,raw=norm(R[n-1][0].transcript);qt=setTimeout(()=>{disp=raw;dispI=f?-1:n-1;dispT=now();base=f?n:n-1;flush()},f?700:1400)};
-  r.onerror=e=>{if(rec!==r)return;if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)){blocked=true}else if(e.error!=='no-speech'&&e.error!=='aborted')fails++};
+  r.onerror=e=>{if(rec!==r)return;if(e.error==='no-speech'){if(++mute===3)o.onLive?.('muto')}else err=e.error;if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)){blocked=true}else if(e.error!=='no-speech'&&e.error!=='aborted')fails++};
   r.onend=()=>{if(rec!==r)return;flush();rec=null;if(!got&&now()-t0<1200)fails++;next=now()+(fails?Math.min(15000,500*2**fails):250);set(blocked?'blocked':fails>2?'retry':o.want()?'on':'off')};
   try{r.start()}catch(e){rec=null;fails++;next=now()+1000*fails}};
  const tick=()=>{const w=o.want();if(!w){if(rec){const r=rec;rec=null;clearTimeout(qt);buf='';called=false;try{r.abort()}catch(e){}next=now()+400}win=0;if(!blocked)set('off');return}
   if(blocked){set('blocked');return}
-  if(rec&&now()-tEv>90000){const r=rec;rec=null;try{r.abort()}catch(e){}next=now()+500}
+  // su Android a volte il microfono non parte e non dà errori
+  if(rec&&!up&&now()-t0>5000){const r=rec;rec=null;try{r.abort()}catch(e){}err='start';fails++;next=now()+1000;if(fails>2)set('retry');return}
+  if(rec&&now()-tEv>(o.cont===false?25000:90000)){const r=rec;rec=null;try{r.abort()}catch(e){}next=now()+500}
   // riaprire il microfono mentre Valerio parla può troncargli la voce
-  if(!rec&&now()>=next&&!o.speaking?.())start()};
+  // (ma su Android "sta parlando" può restare acceso per sempre: dopo un po' non ci credo più)
+  if(o.speaking?.())spk=spk||now();else spk=0;
+  if(!rec&&now()>=next&&(!spk||now()-spk>15000))start()};
  return{tick,get state(){return state},unblock(){blocked=false;fails=0;next=0},
   spoke(t){const s=norm(t);said.push({w:s.split(' ').map(x=>x.replace(/[^\w']/g,'')),until:now()+s.length*75+2500})},
   // dopo una risposta, per qualche secondo si può continuare senza ripetere il nome
