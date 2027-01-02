@@ -395,7 +395,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  if(ear){const paint=()=>{const b=$('#lvEar');if(b)b.innerHTML=ear.html()};$('#lvEar').onclick=()=>ear.toggle();
   ear.attach({paint,answer,hush,mute,resume:()=>{hushT=0},ctx:()=>{const name=LIST.find(x=>x.id===curId)?.n||MODES[mode].n;return{exId:curId,name,seen,paused,limit:VB.loss,need:NEED[mode].lbl,R:buildReport(an.st,mode,name)}},
    reset:()=>newAn(),finish:()=>{mute();return finish()},save:()=>{mute();$('#lrSave')?.click()},again:()=>{mute();$('#lrNew')?.click()},kg:k=>{const i=$('#lrKg');if(i)i.value=k;return!!i}});paint()}
- try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
+ try{say('Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
   const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(paused||v.readyState<2)return;if(((loop.n=(loop.n||0)+1)%8)===0)tiltBadge($('#lvLvl'),3,15);const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
   // prima il disco, sul fotogramma appena arrivato, poi il corpo (che è più lento)
