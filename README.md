@@ -7,6 +7,7 @@ Prototipo di app di allenamento integrato: forza in palestra, valutazione funzio
 - Controllo postura: MediaPipe Hand Landmarker (Google, Apache 2.0, `vendor/hand_landmarker.task`) per la rotazione delle mani a riposo, sagoma del corpo per la curva del dorso, prova di rotazione esterna a gomito piegato.
 - Bilanciere (`bar.js`): in squat, panca e stacco segue il disco visto di lato, disegna la traiettoria, misura la velocità di salita e avvisa quando il calo supera la soglia scelta.
 - Allenamento a voce: si dice a Valerio quanto tempo si ha e cosa allenare (“30 minuti, spalle e bicipiti”), lui costruisce la sessione nell’app e la modifica parlando. Funziona sul telefono, senza servizi esterni oltre alla dettatura del browser.
+- Valerio in ascolto (`coach.js`): in seduta e con la fotocamera il microfono resta aperto, si chiede “Valerio, come miglioro?” a metà serie e risponde sui dati di quella serie. La trascrizione usa la dettatura del browser.
 
 Non è un dispositivo medico e non sostituisce un professionista sanitario.
 

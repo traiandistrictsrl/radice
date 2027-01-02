@@ -59,10 +59,14 @@ async function load(onProgress){if(landmarker)return landmarker;onProgress?.('Ca
  return landmarker}
 
 // voce
-let voiceOn=true,lastSaid={},lastKey='';
-function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;
+let voiceOn=true,lastSaid={},lastKey='',hushT=0,ansN=0;
+// Valerio tace mentre gli parli (pass) e mentre risponde a una domanda; lo stop di sicurezza passa sempre
+const quiet=key=>key!=='stop'&&Date.now()<hushT;
+function hush(ms=5000){hushT=Date.now()+ms;ansN++;try{speechSynthesis.cancel()}catch(e){}}
+function answer(t){const id=++ansN;if(!voiceOn||!('speechSynthesis' in window)){hushT=0;return}try{speechSynthesis.cancel();hushT=Date.now()+t.length*90+1500;window.radiceSaid?.(t);const P=t.match(/[^.!?]+[.!?]*/g)||[t];P.forEach((x,i)=>{let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(x.trim());else{u=new SpeechSynthesisUtterance(x.trim());u.lang='it-IT'}u.rate=1.05;if(i===P.length-1)u.onend=()=>{if(id===ansN)hushT=Date.now()+300};speechSynthesis.speak(u)})}catch(e){hushT=0}}
+function say(t,key=t,gap=4500){if(!voiceOn||!('speechSynthesis' in window)||quiet(key))return;const now=Date.now();if(lastSaid[key]&&now-lastSaid[key]<gap)return;
  // mentre dice il numero della ripetizione si può accodare una sola correzione; sopra il resto non si parla
- if(key!=='rep'&&key!=='stop'&&speechSynthesis.speaking&&(lastKey!=='rep'||speechSynthesis.pending))return;lastSaid[key]=now;lastKey=key;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep'||key==='stop')speechSynthesis.cancel();speechSynthesis.speak(u)}
+ if(key!=='rep'&&key!=='stop'&&speechSynthesis.speaking&&(lastKey!=='rep'||speechSynthesis.pending))return;lastSaid[key]=now;lastKey=key;let u;if(window.radiceVoiceUtt)u=window.radiceVoiceUtt(t);else{u=new SpeechSynthesisUtterance(t);u.lang='it-IT'}u.rate=1.05;if(key==='rep'||key==='stop')speechSynthesis.cancel();window.radiceSaid?.(t);speechSynthesis.speak(u)}
 const NUM=['zero','uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci','undici','dodici','tredici','quattordici','quindici','sedici','diciassette','diciotto','diciannove','venti'];
 
 // Analizzatore per modalità
@@ -325,14 +329,14 @@ function drawLive(ctx,p,W,H,an,mode){const now=performance.now();const bad=an.st
  ctx.fillStyle='#fff';for(const i of [11,12,13,14,15,16,23,24,25,26,27,28])if(p[i].visibility>.4){ctx.beginPath();ctx.arc(p[i].x*W,p[i].y*H,lw*1.3,0,7);ctx.fill()}}
 
 // Interfaccia
-export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=null,vbt={},heightCm=175,onVbt=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
+export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=null,vbt={},heightCm=175,onVbt=null,ear=null}={}){let sub=String(mode).split(':')[1]||'';mode=String(mode).split(':')[0];const AM=()=>mode+(sub?':'+sub:'');
  const root=document.createElement('div');root.id='live';root.innerHTML=`
  <div class="lv-top lv-top2"><button id="lvEx" class="lv-ex" aria-haspopup="dialog"><span id="lvExN">Esercizio</span><span aria-hidden="true">▾</span></button>
  <button id="lvVoice" class="lv-i" aria-pressed="true" aria-label="Voce di Valerio">🔊</button><button id="lvFlip" class="lv-i" aria-label="Cambia fotocamera">⇄</button><button id="lvWide" class="lv-i lv-iw" hidden aria-label="Grandangolo">0,5×</button><button id="lvClose" class="lv-i" aria-label="Chiudi">✕</button></div>
  <div class="lv-pick" id="lvPick" hidden><div class="lv-pick-h"><input id="lvQ" placeholder="Cerca esercizio" autocomplete="off" aria-label="Cerca esercizio"><button id="lvPickX" class="lv-i" aria-label="Chiudi la ricerca">✕</button></div><div id="lvPL" class="lv-pl"></div><p class="va-small" style="text-align:center">Valerio dal vivo · versione 1.${new URL(import.meta.url).searchParams.get('v')||''}</p></div>
  <div class="lv-stage"><video id="lvV" playsinline muted autoplay></video><canvas id="lvC"></canvas>
  <div class="lv-guide" id="lvG"></div><div class="lv-pts" id="lvP"></div>
- <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-lvl" id="lvLvl"></div><div class="lv-stop" id="lvStop" role="status" hidden></div><div class="lv-msg" id="lvMsg"></div></div>
+ <div class="lv-count"><b id="lvN">0</b><span id="lvU">ripetizioni</span></div><div class="lv-cue" id="lvCue"></div><div class="lv-m" id="lvM"></div><div class="lv-lvl" id="lvLvl"></div><div class="lv-stop" id="lvStop" role="status" hidden></div><div class="lv-msg" id="lvMsg"></div></div>${ear?'<button class="ear" id="lvEar"></button>':''}
  <div class="lv-bot"><button id="lvReset" class="lv-b">Azzera</button><button id="lvBar" class="lv-b" hidden></button><button id="lvSave" class="lv-b lv-pri">Fine serie</button></div>`;
  document.body.appendChild(root);document.body.style.overflow='hidden';
  const $=s=>root.querySelector(s);const v=$('#lvV'),c=$('#lvC'),ctx=c.getContext('2d');let facing='user',stream=null,raf=0,an=null,bar=null,tPrev=0,stopped=false,seen=0;
@@ -359,7 +363,7 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
  async function cam(simple){stream?.getTracks().forEach(t=>t.stop());const base=devId?{deviceId:{exact:devId}}:{facingMode:facing};stream=await navigator.mediaDevices.getUserMedia({video:simple?base:{...base,...WIDE},audio:false});wideSetup();v.srcObject=stream;await v.play();v.style.transform=c.style.transform=facing==='user'?'scaleX(-1)':'none';setTimeout(()=>checkDark(simple),2500)}
  async function checkDark(simple){if(stopped)return;let dark=!v.videoWidth;if(!dark){try{const k=document.createElement('canvas');k.width=32;k.height=32;const x=k.getContext('2d');x.drawImage(v,0,0,32,32);const d=x.getImageData(0,0,32,32).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];dark=s/(d.length/4*3)<6}catch(e){}}
   if(!dark)return;if(!simple){try{await cam(true);return}catch(e){}}msg('L’immagine della fotocamera è nera. Tocca Gira per usare l’altra fotocamera, oppure chiudi le altre app che la stanno usando e riapri Valerio.');say('Non vedo niente: la fotocamera è nera','dark',0)}
- function close(){stopped=true;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow=''}
+ function close(){stopped=true;hushT=0;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());try{speechSynthesis.cancel()}catch(e){}root.remove();document.body.style.overflow='';ear?.detach()}
  const LIST=exs?exs.filter(x=>MODE_OF[x.id]||x.mode):Object.entries(MODES).map(([k,v])=>({id:k,n:v.n,mode:k}));const modeOf=x=>x.mode||MODE_OF[x.id];
  const nz=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let curId=exId||(LIST.find(x=>modeOf(x).split(':')[0]===mode)?.id);
  const pickEx=x=>{curId=x.id;$('#lvExN').textContent=x.n;const [b,s2]=modeOf(x).split(':');sub=s2||'';setMode(b)};
@@ -384,8 +388,13 @@ export async function openLive({mode='squat',onSave,exs=null,exId=null,kgFor=nul
   o.querySelector('#lrSave').onclick=()=>{doSave();say('Serie salvata.','end',0);close()};
   o.querySelector('#lrNew').onclick=()=>{doSave();o.remove();newAn();seen=0;paused=false;say('Salvata. Pronto per la prossima serie.','end',0)};
   o.querySelector('#lrX').onclick=()=>{o.remove();paused=false}};
- $('#lvSave').onclick=()=>{const s=an.st;const secs=Math.round(s.holdOk/1000);if((seen<15&&!s.reps)||(!s.reps&&secs<3)){msg(seen<15?'Non ti ho visto: nessun dato da analizzare.':'Nessuna ripetizione registrata: niente da analizzare.');say('Non ho registrato niente','end',0);setTimeout(()=>msg(''),2500);return}showRep()};
+ const finish=()=>{if(paused)return true;const s=an.st;const secs=Math.round(s.holdOk/1000);if((seen<15&&!s.reps)||(!s.reps&&secs<3)){msg(seen<15?'Non ti ho visto: nessun dato da analizzare.':'Nessuna ripetizione registrata: niente da analizzare.');say('Non ho registrato niente','end',0);setTimeout(()=>msg(''),2500);return false}showRep();return true};$('#lvSave').onclick=finish;
  setMode(mode);
+ // a voce: quello che Valerio sa della serie in corso e i comandi che può eseguire
+ const mute=()=>{hushT=0;try{speechSynthesis.cancel()}catch(e){}};
+ if(ear){const paint=()=>{const b=$('#lvEar');if(b)b.innerHTML=ear.html()};$('#lvEar').onclick=()=>ear.toggle();
+  ear.attach({paint,answer,hush,mute,resume:()=>{hushT=0},ctx:()=>{const name=LIST.find(x=>x.id===curId)?.n||MODES[mode].n;return{exId:curId,name,seen,paused,limit:VB.loss,need:NEED[mode].lbl,R:buildReport(an.st,mode,name)}},
+   reset:()=>newAn(),finish:()=>{mute();return finish()},save:()=>{mute();$('#lrSave')?.click()},again:()=>{mute();$('#lrNew')?.click()},kg:k=>{const i=$('#lrKg');if(i)i.value=k;return!!i}});paint()}
  try{say('Ciao, sono Valerio. Mettiti in posizione.','hello',0);await cam()}catch(e){msg('Fotocamera non disponibile. Consenti l’accesso alla fotocamera nelle impostazioni del browser e riprova.');return}
  try{await load(t=>msg(t))}catch(e){msg('Non riesco a caricare il modello. Controlla la connessione la prima volta che lo usi.');return}msg('');
   const loop=t=>{if(stopped)return;raf=requestAnimationFrame(loop);if(paused||v.readyState<2)return;if(((loop.n=(loop.n||0)+1)%8)===0)tiltBadge($('#lvLvl'),3,15);const W=v.videoWidth,H=v.videoHeight;if(c.width!==W){c.width=W;c.height=H}
