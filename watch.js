@@ -12,7 +12,7 @@ let dev=null,want=false,cb={},tries=0,rt=null,lastTs=0;
 const state=(s,m)=>{try{cb.onState?.(s,m)}catch(e){}};
 const onVal=e=>{const b=parseHR(e.target.value);if(b==null)return;lastTs=Date.now();try{cb.onBpm?.(b)}catch(e){}};
 async function link(){
-  const g=await dev.gatt.connect();const sv=await g.getPrimaryService('heart_rate');
+  const g=await dev.gatt.connect();const sv=await g.getPrimaryService('heart_rate').catch(e=>{if(e.name==='NotFoundError')e.step='servizio';throw e});
   const c=await sv.getCharacteristic('heart_rate_measurement');
   c.addEventListener('characteristicvaluechanged',onVal);await c.startNotifications();
   if(!want){dev.gatt.disconnect();return}
@@ -22,11 +22,14 @@ function lost(){if(!want)return;if(tries>=8){want=false;state('off','Collegament
   state('wait');clearTimeout(rt);rt=setTimeout(()=>link().catch(lost),Math.min(20000,1000*2**tries++))}
 export async function hrConnect(o){ // va chiamata da un tocco dell'utente
   cb=o;want=false;clearTimeout(rt);
-  const d=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
+  // alcuni orologi non annunciano il servizio del battito: li cerco anche per nome, o tra tutti
+  const d=await navigator.bluetooth.requestDevice(o.all?{acceptAllDevices:true,optionalServices:['heart_rate']}
+    :{filters:[{services:['heart_rate']},{namePrefix:'Amazfit'},{namePrefix:'Active'},{namePrefix:'Zepp'}],optionalServices:['heart_rate']})
+    .catch(e=>{e.step='scelta';throw e});
   if(dev&&dev!==d){dev.removeEventListener('gattserverdisconnected',lost);try{dev.gatt.disconnect()}catch(e){}}
   if(dev!==d)d.addEventListener('gattserverdisconnected',lost);
   dev=d;want=true;tries=0;state('wait');
-  try{await link()}catch(e){want=false;clearTimeout(rt);try{dev.gatt.disconnect()}catch(x){}state('off');throw e}
+  try{await link()}catch(e){want=false;clearTimeout(rt);try{dev.gatt.disconnect()}catch(x){}state('off');e.device=d.name||'';throw e}
 }
 export function hrStop(){want=false;clearTimeout(rt);try{dev?.gatt.disconnect()}catch(e){}state('off')}
 export const hrFresh=()=>Date.now()-lastTs<12000;

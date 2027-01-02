@@ -1,4 +1,4 @@
-const CACHE='radice-v44';
+const CACHE='radice-v45';
 const CORE=['./','./index.html','./live.js','./bar.js','./coach.js','./watch.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!=='radice-cfg').map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

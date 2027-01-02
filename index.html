@@ -247,7 +247,7 @@ body.focus header.top,body.focus nav.tabs{display:none}body.focus main{padding-b
 <div class="timer" id="timer"><span id="tmTxt">1:30</span><button id="tmSub" type="button">−15s</button><button id="tmAdd" type="button">+30s</button><button id="tmStop" type="button">Stop</button></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script>const APPV='44',APPN='1.'+APPV;
+<script>const APPV='45',APPN='1.'+APPV;
 {
 /* ================= ESERCIZI DI FORZA ================= */
 const EQN={palestra:'Palestra',manubri:'Manubri',kettlebell:'Kettlebell',elastici:'Elastici',sbarra:'Sbarra per trazioni',corpo:'Corpo libero'};
@@ -1728,11 +1728,13 @@ function hrRow(){if(!BT()||!S.watch?.hr)return '';return `<div class="row" style
 function hrPaint(){document.querySelectorAll('[data-hr]').forEach(e=>e.textContent=hrTxt())}
 async function hrWake(){try{if(HR.st!=='off'&&S.active&&document.visibilityState==='visible'&&(!hrLock||hrLock.released))hrLock=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',hrWake);
-async function hrOn(){try{const m=await watchMod();
-  await m.hrConnect({onState:(s,x)=>{HR.st=s;HR.bpm=null;if(s==='on')HR.name=x;if(s==='off'){hrLock?.release?.().catch(()=>{});hrLock=null;if(x)toast(x)}hrPaint();if(location.hash==='#sessione'&&(s==='off'||s==='on')&&!$('#modal').classList.contains('on')&&!document.activeElement?.matches?.('input,textarea'))route()},
+let hrWhy='';
+async function hrOn(ev){const all=ev===true;hrWhy='';try{const m=await watchMod();
+  await m.hrConnect({all,onState:(s,x)=>{HR.st=s;HR.bpm=null;if(s==='on')HR.name=x;if(s==='off'){hrLock?.release?.().catch(()=>{});hrLock=null;if(x)toast(x)}hrPaint();if(location.hash==='#sessione'&&(s==='off'||s==='on')&&!$('#modal').classList.contains('on')&&!document.activeElement?.matches?.('input,textarea'))route()},
    onBpm:b=>{HR.bpm=b;hrPaint();const a=S.active;if(a){const h=a.hr||(a.hr={n:0,sum:0,max:0});h.n++;h.sum+=b;h.max=Math.max(h.max,b);if(Date.now()-hrSaved>15000){hrSaved=Date.now();persist()}hrWake()}}});
   S.watch={...S.watch,hr:true};save();hrWake();return true}
- catch(e){if(e?.name==='NotFoundError')toast('Nessun orologio scelto');else toast('Collegamento non riuscito. Controlla che la trasmissione del battito sia accesa');return false}}
+ catch(e){hrWhy=e?.step==='servizio'?`${e.device||'Il dispositivo'} si collega ma non trasmette il battito: va accesa la trasmissione sull’orologio, se il modello la prevede.`:e?.step==='scelta'?(e.name==='NotFoundError'?'Nessun orologio scelto. Se l’elenco era vuoto, l’orologio non si sta mostrando: prova “Cerca tra tutti i dispositivi”.':'La ricerca Bluetooth non parte: controlla che Bluetooth e posizione siano accesi e che Chrome abbia il permesso “Dispositivi nelle vicinanze”.'):`${e?.device||'L’orologio'} è stato trovato ma il collegamento è caduto. Avvicinalo e riprova.`;
+  if($('#wWhy'))$('#wWhy').textContent=hrWhy;else toast(hrWhy);return false}}
 function hrOff(){if(HR.st!=='off')watchMod().then(m=>m.hrStop()).catch(()=>{})}
 async function hcImport(f){const m=await watchMod();
  const want=S.sessions.filter(s=>s.ts&&s.min&&!s.hr).map(s=>({id:s.id,ts:s.ts,min:s.min}));const r=await m.readHC(f,want);
@@ -1742,13 +1744,14 @@ async function hcImport(f){const m=await watchMod();
  save();return{nights:Object.keys(r.nights).length,sess:k}}
 function watchSheet(){const n=Object.keys(S.watch?.nights||{});const last=n.sort().at(-1);
  modal(`<h2>Orologio</h2><h3>Battito in seduta</h3>
- ${BT()?`<p class="hint">Sull’orologio accendi la trasmissione del battito (“Heart Rate Push”). Su alcuni modelli funziona solo con un allenamento avviato.</p><p><b data-hr>${hrTxt()}</b></p><button class="btn pri" id="wHr">${HR.st==='off'?'Collega e prova':'Scollega'}</button>`:'<p class="hint">Questo browser non ha il Bluetooth. Apri Radice con Chrome su Android.</p>'}
+ ${BT()?`<p class="hint">Sull’orologio accendi la trasmissione del battito (“Heart Rate Push”). Su alcuni modelli funziona solo con un allenamento avviato.</p><p><b data-hr>${hrTxt()}</b></p><button class="btn pri" id="wHr">${HR.st==='off'?'Collega e prova':'Scollega'}</button>${HR.st==='off'?'<button class="btn" id="wAll" style="margin-top:8px">Cerca tra tutti i dispositivi</button>':''}<p class="hint" id="wWhy" role="status">${esc(hrWhy)}</p>`:'<p class="hint">Questo browser non ha il Bluetooth. Apri Radice con Chrome su Android.</p>'}
  <h3 style="margin-top:20px">Sonno e recupero</h3><p class="hint">Scegli il file “Health Connect.zip” che il telefono salva su Drive. Viene letto qui e non esce dal telefono.</p>
  <label class="btn pri">Apri il file<input type="file" id="wHc" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" hidden></label>
  <p class="hint" id="wSt" role="status">${last?`Ultima notte: ${esc(fmtD(last))}, ${hm(S.watch.nights[last].h)}. Notti salvate: ${n.length}.`:'Ancora nessuna notte importata.'}</p>
  <details><summary>Come ottenere il file</summary><ol class="hint"><li>In Zepp collega Health Connect.</li><li>Nelle impostazioni del telefono cerca Health Connect, poi backup o gestione dei dati, poi esportazione pianificata.</li><li>Scegli ogni giorno e Google Drive. Serve Android 14 o più recente.</li></ol></details>
  <div class="row" style="margin-top:14px"><button class="btn" data-close>Chiudi</button></div>`);
  $('#wHr')?.addEventListener('click',async()=>{if(HR.st!=='off'){(await watchMod()).hrStop();watchSheet();return}if(await hrOn()&&$('#wHr'))watchSheet()});
+ $('#wAll')?.addEventListener('click',async()=>{if(await hrOn(true)&&$('#wAll'))watchSheet()});
  $('#wHc').onchange=async e=>{const f=e.target.files[0];if(!f)return;const st=$('#wSt');st.textContent='Leggo il file…';
   try{const r=await hcImport(f);route();if($('#wSt'))watchSheet();toast(r.nights?`${r.nights} notti lette`+(r.sess?`, battito aggiunto a ${r.sess} ${r.sess===1?'allenamento':'allenamenti'}`:''):'Nel file non ci sono ancora notti di sonno')}
   catch(x){st.textContent=x?.constructor?.name==='BadFile'?x.message:'Non riesco a leggere il file: '+(x?.message||x)}}}
