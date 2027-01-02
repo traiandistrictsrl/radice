@@ -206,6 +206,8 @@ summary{font-weight:700;cursor:pointer;min-height:28px}
 .lv-pick{position:absolute;inset:0;z-index:10;background:#0d0b0a;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 10px 10px}.lv-pick[hidden]{display:none}.lv-pick-h{display:flex;gap:8px;align-items:center}.lv-pick-h input{flex:1;min-height:42px;font-size:16px}
 .lv-pl{overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:6px}.lv-pl button{text-align:left;min-height:46px;padding:8px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.07);color:#fff;font-size:15px}.lv-pl button.on{background:var(--blue);border-color:transparent}
 .lv-bot{padding-top:6px}.lv-bot .lv-b{min-height:40px}
+.ear{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;margin:0 0 14px;border-radius:18px;color:inherit;font:inherit;cursor:pointer}.ear-d{flex:none;width:12px;height:12px;border-radius:50%;background:#8a8580}.ear-d.on{background:#5fd3c4;box-shadow:0 0 0 5px rgba(95,211,196,.22)}.ear-d.bad{background:#ff9f1c}.ear-t{flex:1;min-width:0}.ear-t b,.ear-t small{display:block}.ear-t small{opacity:.75;font-size:13px;line-height:1.35}.ear-s{flex:none;font-size:14px;font-weight:600;opacity:.85}
+#live .ear-t small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}#live .ear{margin:0;border-radius:0;border:0;background:#14110f;color:#fff;padding:8px 14px}
 .lv-cue.l1{color:#ffb347}.lv-cue.l2{color:#ff5a4f}.lv-guide{display:none;position:absolute;left:12px;right:12px;top:12px;background:rgba(13,11,10,.88);border-radius:18px;padding:14px 16px;font-size:15px;line-height:1.4;z-index:3}.lv-guide p{margin:6px 0}.lv-pts{position:absolute;left:12px;top:104px;display:flex;flex-direction:column;gap:4px;font-size:13px}.lv-pts span{background:rgba(0,0,0,.5);border-radius:10px;padding:3px 8px}.lv-pts .ok{color:#5fd3c4}.lv-pts .ok::before{content:'✓ '}.lv-pts .no{color:#ff9f1c}.lv-pts .no::before{content:'✗ '}.lv-pts .op{opacity:.6}
 .lv-stop{position:absolute;left:12px;right:12px;bottom:112px;background:#ff5a4f;color:#fff;border-radius:22px;padding:12px 16px;text-align:center;pointer-events:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}.lv-stop[hidden]{display:none}.lv-stop b{display:block;font-size:34px;line-height:1.1}.lv-stop span{font-size:15px;font-weight:600}
 .lv-m .lv-v{font-size:17px;color:#ffd166}.lv-set{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-weight:600}.lv-set select{width:auto;max-width:56%;background:rgba(255,255,255,.12);color:#fff}
@@ -245,7 +247,7 @@ body.focus header.top,body.focus nav.tabs{display:none}body.focus main{padding-b
 <div class="timer" id="timer"><span id="tmTxt">1:30</span><button id="tmSub" type="button">−15s</button><button id="tmAdd" type="button">+30s</button><button id="tmStop" type="button">Stop</button></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script>const APPV='41',APPN='1.'+APPV;
+<script>const APPV='42',APPN='1.'+APPV;
 {
 /* ================= ESERCIZI DI FORZA ================= */
 const EQN={palestra:'Palestra',manubri:'Manubri',kettlebell:'Kettlebell',elastici:'Elastici',sbarra:'Sbarra per trazioni',corpo:'Corpo libero'};
@@ -666,7 +668,7 @@ function vSessione(){const a=S.active;if(!a)return `<div class="glass card"><h1>
  <div class="acts"><button class="btn" data-cue="${i}">Tecnica</button><button class="btn" data-film="${e.id}"><span class="orb sm" style="width:20px;height:20px"></span>Valerio guarda</button><button class="btn i" data-more="${i}" aria-label="Altre azioni"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>`}
  next=cur==='end'?'Salva allenamento':st[k+1]==='end'?'Fine allenamento':st[k+1]==='close'?'Vai alla chiusura':'Avanti: '+nm(st[k+1]);
  return `<div class="sbar"><button class="btn i" id="sQuit" aria-label="Esci dall’allenamento" style="width:46px;height:46px;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><b>${esc(a.name)}</b><span class="ct">${k+1}/${st.length}</span>${cur==='end'?'':'<button class="btn sm" id="sClose">Chiudi</button>'}</div>
- <div class="dots">${st.map((_,j)=>`<i class="${j<k?'d':j===k?'c':''}"></i>`).join('')}</div>${hrRow()}${body}
+ <div class="dots">${st.map((_,j)=>`<i class="${j<k?'d':j===k?'c':''}"></i>`).join('')}</div>${hrRow()}${earRow()}${body}
  <div class="cta">${k>0?'<button class="btn i" id="sPrev" aria-label="Indietro" style="width:58px;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>':''}<button class="btn pri" id="${cur==='end'?'sEnd':'sNext'}">${esc(next)}</button></div>`}
 function guarda(id,cb){if(!id)return exLib({title:'Cosa ti faccio guardare?',pick:x=>guarda(x,cb)});const ex=EX.find(x=>x.id===id);const lm=LMODE[id];const vm=VIDEOM.includes(String(lm).split(':')[0]);
  modal(`<h2>Valerio guarda: ${esc(ex?.n||'')}</h2><p class="hint">Resti qui: quando chiudi torni dove eri.</p>
@@ -713,7 +715,7 @@ function recsAll(){const L=[...S.checks].reverse();modal(`<h2>Registrazioni di V
 function sessAll(){const L=[...S.sessions].reverse();modal(`<h2>Tutti gli allenamenti</h2>${L.map(s=>sessRow(s)).join('')}<div class="row" style="margin-top:12px"><button class="btn" data-close>Chiudi</button></div>`);document.querySelectorAll('#sheet [data-sd]').forEach(b=>b.onclick=()=>sessDetail(b.dataset.sd))}
 function sessRow(s){const n=recsOf(s).length;return `<button class="lrow" data-sd="${esc(s.id)}"><span>${esc(s.name)}<span class="hint">${esc(fmtD(s.date))} · ${s.min} min · ~${sessKcal(s)} kcal${s.rpe!=null?' · fatica '+s.rpe:''}${n?' · 🎥 '+n:''}</span></span></button>`}
 function filmCb(i){return r=>{const a=S.active;if(!a||!r.reps)return;const s=a.ex[i]?.sets.find(x=>!x.done);if(s){s.reps=String(r.reps);s.done=true;save();route();rest(restFor(a.ex[i]))}}}
-after.sessione=()=>{const a=S.active;if(!a)return;$('#hrGo')?.addEventListener('click',hrOn);const st=sSteps(a);
+after.sessione=()=>{const a=S.active;if(!a)return;$('#hrGo')?.addEventListener('click',hrOn);earBind();const st=sSteps(a);
  const go=d=>{a.step=Math.max(0,Math.min(st.length-1,(a.step||0)+d));save();route()};
  $('#sNext')?.addEventListener('click',()=>go(1));$('#sPrev')?.addEventListener('click',()=>go(-1));
  document.querySelectorAll('[data-exs]').forEach(b=>b.onclick=()=>exSheet(b.dataset.exs));
@@ -1138,7 +1140,7 @@ function pickVoice(){const L=itVoices();const want=localStorage.getItem('radice-
 function voiceUtt(t){const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';const r=pickVoice();if(r.v)u.voice=r.v;const pf=localStorage.getItem('radice-vpitch');u.pitch=pf!=null?+pf:(r.male?1:.72);return u}
 window.radiceVoiceUtt=voiceUtt;try{speechSynthesis.getVoices();speechSynthesis.addEventListener?.('voiceschanged',()=>{})}catch(e){}
 let vUt=null,vNx=0;
-function vSpeak(t,then){const id=++vNx;const go=()=>{if(then&&id===vNx){const f=then;then=null;setTimeout(f,300)}};if(!vVoice||!('speechSynthesis' in window)||!t||!itVoices().length&&!speechSynthesis.getVoices().length){go();return}if(then)setTimeout(function w(){if(!then||id!==vNx)return;speechSynthesis.speaking?setTimeout(w,1500):go()},2500+t.length*60);try{speechSynthesis.cancel();const clean=t.replace(/[*_#>]/g,'').replace(/\n+/g,'. ');const parts=clean.match(/[^.!?]+[.!?]*/g)||[clean];for(const p of parts){const u=voiceUtt(p.trim());u.rate=1.03;vUt=u;speechSynthesis.speak(u)}if(vUt)vUt.onend=go}catch(e){}}
+function vSpeak(t,then){const id=++vNx;const go=()=>{if(then&&id===vNx){const f=then;then=null;setTimeout(f,300)}};if(!vVoice||!('speechSynthesis' in window)||!t||!itVoices().length&&!speechSynthesis.getVoices().length){go();return}if(then)setTimeout(function w(){if(!then||id!==vNx)return;speechSynthesis.speaking?setTimeout(w,1500):go()},2500+t.length*60);window.radiceSaid?.(t);try{speechSynthesis.cancel();const clean=t.replace(/[*_#>]/g,'').replace(/\n+/g,'. ');const parts=clean.match(/[^.!?]+[.!?]*/g)||[clean];for(const p of parts){const u=voiceUtt(p.trim());u.rate=1.03;vUt=u;speechSynthesis.speak(u)}if(vUt)vUt.onend=go}catch(e){}}
 const fmtS=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const restFor=e=>(e&&+S.profile?.restEx?.[e.id])||+e?.rest||(e?.main?(+S.profile?.restMain||150):(+S.profile?.restAcc||90));
 function findEx(q){const t=nrm(q);let best=null,bs=0;const pool=[...(S.active?.ex||[]).map(e=>EX.find(x=>x.id===e.id)).filter(Boolean),...EX];
@@ -1630,7 +1632,7 @@ const LISS={flare:'gomiti troppo aperti',low:'gomiti bassi',fast:'discesa troppo
 const VIDEOM=['squat','lunge','hinge','push','press','curl','row','pull']; // movimenti che live.js sa valutare nei video (VMODE)
 async function vAnalyze(file,id){const ex=EX.find(e=>e.id===id);const mode=LMODE[id]||null;
  try{const m=await import('./live.js?v='+APPV);m.openVideoAnalysis({file,mode,heightCm:+(S.profile?.alt)||175,name:ex?.n,onSave:r=>{S.checks.push({ts:Date.now(),sid:S.active?'s_'+S.active.ts:null,exId:r.same&&id||null,date:today(),name:'Video: '+r.name,video:true,voto:r.score!=null?Math.round(r.score)/10:null,sintesi:`${r.reps.length} ripetizioni, punteggio ${r.score}/100${r.loss!=null?', perdita di velocità '+r.loss+'%':''}.`,positivi:r.issues.length?[]:['Esecuzione costante in tutte le ripetizioni.'],correzioni:r.issues.map(x=>({problema:x.t+' ('+x.n+' su '+r.reps.length+')',perche:'',cue:''})),reps:r.reps,esercizi:[],sicurezza:''});save();toast('Analisi salvata');if(location.hash==='#valerio')route()}})}catch(e){toast('Analisi video non disponibile qui')}}
-async function live(id,cb){try{const m=await import('./live.js?v='+APPV);m.openLive({kgFor:liveKg,heightCm:+(S.profile?.alt)||175,vbt:{loss:S.vbt?.loss??(S.plan?.bkey==='str'?20:25),disc:S.vbt?.disc},onVbt:v=>{S.vbt=v;save()},mode:LMODE[id]||(id==='zhan'?'zhan':'squat'),exId:LMODE[id]?id:null,exs:[...EX.filter(e=>LMODE[e.id]).map(e=>({id:e.id,n:e.n,mode:LMODE[e.id]})),{id:'zhan',n:'Zhan zhuang (albero)',mode:'zhan'}],onSave:r=>{const R=r.report||{};
+async function live(id,cb){try{const m=await import('./live.js?v='+APPV);m.openLive({ear:EARS?earLive:null,kgFor:liveKg,heightCm:+(S.profile?.alt)||175,vbt:{loss:S.vbt?.loss??(S.plan?.bkey==='str'?20:25),disc:S.vbt?.disc},onVbt:v=>{S.vbt=v;save()},mode:LMODE[id]||(id==='zhan'?'zhan':'squat'),exId:LMODE[id]?id:null,exs:[...EX.filter(e=>LMODE[e.id]).map(e=>({id:e.id,n:e.n,mode:LMODE[e.id]})),{id:'zhan',n:'Zhan zhuang (albero)',mode:'zhan'}],onSave:r=>{const R=r.report||{};
  const a=S.active,ai=a&&r.exId?a.ex.findIndex(x=>x.id===r.exId):-1;
  S.checks.push({ts:Date.now(),sid:a?'s_'+a.ts:null,kg:r.kg??null,date:today(),name:'Dal vivo: '+(r.exId&&EX.find(e=>e.id===r.exId)?.n||LNAME[r.mode]||r.name),exId:r.exId||null,live:true,voto:R.score!=null?Math.round(R.score)/10:null,repsN:r.reps,report:R,sintesi:(r.reps?`${r.reps} ripetizioni`:`${r.secs} s in buona posizione${R.tot?' su '+R.tot:''}`)+(R.score!=null?` · punteggio ${R.score}/100`:'')+(R.loss!=null?` · calo velocità ${R.loss}%`:'')+(R.rir?` · in riserva ${R.rir}`:'')+'.',positivi:R.good||[],correzioni:(R.bad||[]).map(x=>({problema:x.t,perche:'',cue:''})),esercizi:[],sicurezza:''});save();cb?.(r);toast('Serie registrata da Valerio');if(location.hash==='#valerio')route()}})}catch(e){toast('Valerio dal vivo non si avvia su questo dispositivo')}}
 
@@ -1680,6 +1682,45 @@ function watchAdj(date){const N=S.watch?.nights||{};const n=N[date];const o={cut
 const BT=()=>!!navigator.bluetooth&&!window.claude;
 let HR={st:'off',bpm:null,name:''},hrLock=null,hrSaved=0;
 const watchMod=()=>import('./watch.js?v='+APPV);if(!window.claude)watchMod().catch(()=>{});
+/* ================= VALERIO IN ASCOLTO MENTRE TI ALLENI ================= */
+// Microfono aperto in seduta e in Valerio dal vivo (coach.js). Le risposte usano la serie in corso; comandi solo se chiamato per nome.
+const EARS=!!SR&&!window.claude;let CO=null,ear=null,LV=null,earSt='off',earQ=null,earLock=null;
+const earPref=()=>localStorage.getItem('radice-ear')==='1';
+const earWant=()=>earPref()&&!document.hidden&&(!!LV||!!S.active&&location.hash==='#sessione')&&!($('#modal').classList.contains('on')&&$('#sheet').classList.contains('vsheet'));
+async function earWake(){try{if(earWant()){if(!earLock||earLock.released)earLock=await navigator.wakeLock?.request('screen')}else if(earLock){const l=earLock;earLock=null;await l.release()}}catch(e){}}
+function earTxt(){if(!earPref())return['off','Parla con Valerio mentre ti alleni','Tocca per accendere il microfono'];if(earSt==='blocked')return['bad','Microfono bloccato','Consenti il microfono a questo sito nelle impostazioni del browser, poi tocca qui'];if(earSt==='retry')return['bad','Non riesco ad ascoltare','Serve la connessione. Riprovo da solo'];
+ if(earQ&&Date.now()-earQ.ts<15000)return['on','“'+earQ.q+'”',earQ.a];return['on',earSt==='on'?'Valerio ti ascolta':'Accendo il microfono…','Di’ “Valerio, come miglioro?”']}
+function earHtml(){const[c,a,b]=earTxt();return `<span class="ear-d ${c}" aria-hidden="true"></span><span class="ear-t"><b>${esc(a)}</b><small>${esc(b)}</small></span><span class="ear-s">${earPref()?'Spegni':'Accendi'}</span>`}
+const earRow=()=>EARS?`<button class="ear glass" id="earB" aria-pressed="${earPref()}">${earHtml()}</button>`:'';
+function earPaint(){const b=$('#earB');if(b){b.innerHTML=earHtml();b.setAttribute('aria-pressed',earPref())}LV?.paint()}
+function earBind(){$('#earB')?.addEventListener('click',earToggle)}
+function earToggle(){if(!ear)return;if(earPref()&&earSt==='blocked'){ear.unblock();ear.tick();return}const on=!earPref();localStorage.setItem('radice-ear',on?'1':'0');earQ=null;if(on)ear.unblock();ear.tick();earWake();earPaint();if(on&&!localStorage.getItem('radice-ear-info')&&!LV){localStorage.setItem('radice-ear-info','1');earInfo()}}
+function earInfo(){modal(`<h2>Valerio ti ascolta</h2><p>Chiamalo per nome e chiedi, anche a metà serie. Ti risponde negli auricolari.</p><div class="note">“Valerio, come miglioro?”<br>“Valerio, quante ne mancano?”<br>“Valerio, scendo abbastanza?”<br>“Valerio, ho fatto 10 con 60 chili”<br>“Valerio, la macchina è occupata”</div><p>Per correggerti su quello che fai davvero deve vederti: apri <b>Valerio guarda</b>. Senza fotocamera ti ricorda la tecnica.</p><p class="hint">Tieni l’app aperta: lo schermo resta acceso da solo. La voce viene trascritta dal servizio di dettatura del browser, di solito online; Radice non salva l’audio. Il microfono si apre solo in seduta e si spegne da qui.</p><div class="row"><button class="btn pri" data-close>Ho capito</button></div>`)}
+function earCtx(){const a=S.active,L=LV?.ctx()||null;let i=-1;if(a){if(L)i=a.ex.findIndex(e=>e.id===L.exId);else{const k=sSteps(a)[a.step||0];i=typeof k==='number'?k:-1}}
+ const x=i>=0?a.ex[i]:null,id=x?.id||L?.exId,e=exOf(id),m=e?musOf(id):null,nm=k=>vwList([...new Set((k||[]).map(y=>MUSN[y]).filter(Boolean))].slice(0,3));const j=x?x.sets.findIndex(s=>!s.done):-1;
+ const last=id?[...S.checks].reverse().find(c=>c.exId===id&&c.report):null;
+ return{i,x,j,live:L,name:e?.n||L?.name||'',cue:e?.c||'',range:x?.r||null,rir:x?.rir,kg:x?.sets[j<0?x.sets.length-1:j]?.kg||null,tip:x?.tip||'',setN:j+1,setTot:x?.sets.length||0,next:x?a.ex[i+1]?.name||'':'',prim:nm(m?.p),sec:nm(m?.s),restSec:restFor(x||e),restLeft:$('#timer').classList.contains('on')?Math.max(0,Math.ceil((rEnd-Date.now())/1000)):0,last:last?{problems:(last.correzioni||[]).map(z=>z.problema)}:null}}
+const kgT=k=>String(k).replace('.',',')+' chili';
+function earAct(act,c){const{x,j,i}=c,a=S.active;const setKg=()=>{if(act.kg!=null&&x&&j>=0)x.sets[j].kg=String(act.kg)};
+ if(act.k==='off'){localStorage.setItem('radice-ear','0');earWake();earPaint();return null}
+ if(act.k==='mute'){if(LV)LV.mute();else try{speechSynthesis.cancel()}catch(e){}return''}
+ if(act.k==='reset'){LV.reset();return'Riparto da zero. Quando vuoi.'}
+ if(act.k==='save'||act.k==='again'){if(act.kg!=null&&!LV.kg(act.kg)){setKg();save()}LV[act.k]();return''}
+ if(act.k==='done'){if(LV){setKg();save();if(!LV.finish())return'Non ho registrato ripetizioni da analizzare.';if(act.kg!=null)LV.kg(act.kg);return''}
+  if(!x)return'Dimmelo mentre sei su un esercizio e segno la serie.';if(j<0)return'Qui hai già chiuso tutte le serie. Di’: Valerio, prossimo esercizio.';
+  const s=x.sets[j];setKg();if(act.reps)s.reps=String(act.reps);s.done=true;save();route();const more=x.sets.slice(j+1).some(z=>!z.done),sec=restFor(x);rest(sec);const mi=Math.floor(sec/60),se=sec%60;
+  return`Segnata la serie ${j+1} di ${x.sets.length}${s.reps?`, ${s.reps} ripetizioni`:''}${s.kg?` con ${kgT(s.kg)}`:''}. ${more?'':'Era l’ultima. '}Recupera ${[mi?mi===1?'un minuto':mi+' minuti':'',se?se+' secondi':''].filter(Boolean).join(' e ')}.`}
+ if(act.k==='kg'){if(!x||j<0)return'Non ho una serie aperta su cui segnarlo.';x.sets.forEach(z=>{if(!z.done)z.kg=String(act.kg)});save();route();return`Segnato: ${kgT(act.kg)}.`}
+ if(act.k==='next'){if(LV)return'Prima chiudi la serie: di’ Valerio, ho finito.';if(!a)return'Non c’è un allenamento aperto.';const st=sSteps(a);a.step=Math.min(st.length-1,(a.step||0)+1);save();route();const k=st[a.step];if(typeof k!=='number')return k==='close'?'Passiamo al defaticamento.':k==='end'?'Hai finito gli esercizi. Tocca Salva allenamento.':'Partiamo dall’apertura.';const e=a.ex[k],s=e.sets.find(z=>!z.done);return`${e.name}: ${e.sets.length} serie da ${e.r[0]} a ${e.r[1]} ripetizioni${s?.kg?`, ${kgT(s.kg)}`:''}.`}
+ return null}
+function earHeard(q,how){const c=earCtx();let r=CO.coachReply(q,c),t;
+ // senza il nome si risponde solo alle domande: i comandi cambiano la seduta
+ if(r?.act){if(!how.named&&!how.win)return;t=earAct(r.act,c);if(t===null)t=r.text}else if(r)t=r.text;
+ else{if(!how.named&&!how.win)return;const w=S.active?vwTalk(q):null;t=w?.text;if(!t){t=localValerio(q).text;if(t.startsWith('Posso costruirti')){if(!how.named){LV?.resume();return}t='Questa non l’ho capita. Chiedimi cosa correggere, quante ne mancano, il peso o il recupero.'}}}
+ earQ={q,a:t||'',ts:Date.now()};chat.push({role:'user',content:q});if(t){chat.push({role:'assistant',content:t});earSay(t);ear.open(t)}earPaint();setTimeout(earPaint,15500)}
+function earSay(t){if(LV)LV.answer(t);else vSpeak(t)}
+const earLive={html:earHtml,toggle:earToggle,attach(x){LV=x;ear?.tick();earWake()},detach(){LV=null;earQ=null;ear?.tick();earWake();earPaint()}};
+if(EARS)import('./coach.js?v='+APPV).then(m=>{CO=m;ear=m.makeEar({SR,want:earWant,speaking:()=>{try{return speechSynthesis.speaking}catch(e){return false}},onState:s=>{earSt=s;earPaint()},onCall:()=>{if(LV)LV.hush();else try{speechSynthesis.cancel()}catch(e){}},onName:()=>earSay('Dimmi.'),onHeard:earHeard});window.radiceSaid=t=>ear.spoke(t);setInterval(()=>ear.tick(),400);const ch=()=>{ear.tick();earWake()};document.addEventListener('visibilitychange',ch);window.addEventListener('hashchange',ch);ch()}).catch(()=>{});
 const hrMax=()=>Math.round(208-.7*(+S.profile?.eta||40));
 function hrTxt(){return HR.st==='on'?(HR.bpm?`${HR.bpm} bpm · ${Math.round(HR.bpm/hrMax()*100)}% del massimo stimato`:'Aspetto il battito…'):HR.st==='wait'?'Mi collego…':''}
 function hrRow(){if(!BT()||!S.watch?.hr)return '';return `<div class="row" style="justify-content:center;margin:-8px 0 12px">${HR.st==='off'?'<button class="btn sm" id="hrGo">Collega il battito</button>':`<b data-hr>${hrTxt()}</b>`}</div>`}
