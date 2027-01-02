@@ -247,7 +247,7 @@ body.focus header.top,body.focus nav.tabs{display:none}body.focus main{padding-b
 <div class="timer" id="timer"><span id="tmTxt">1:30</span><button id="tmSub" type="button">−15s</button><button id="tmAdd" type="button">+30s</button><button id="tmStop" type="button">Stop</button></div>
 <div class="toast" id="toast" role="status"></div>
 
-<script>const APPV='42',APPN='1.'+APPV;
+<script>const APPV='43',APPN='1.'+APPV;
 {
 /* ================= ESERCIZI DI FORZA ================= */
 const EQN={palestra:'Palestra',manubri:'Manubri',kettlebell:'Kettlebell',elastici:'Elastici',sbarra:'Sbarra per trazioni',corpo:'Corpo libero'};
@@ -1684,11 +1684,12 @@ let HR={st:'off',bpm:null,name:''},hrLock=null,hrSaved=0;
 const watchMod=()=>import('./watch.js?v='+APPV);if(!window.claude)watchMod().catch(()=>{});
 /* ================= VALERIO IN ASCOLTO MENTRE TI ALLENI ================= */
 // Microfono aperto in seduta e in Valerio dal vivo (coach.js). Le risposte usano la serie in corso; comandi solo se chiamato per nome.
-const EARS=!!SR&&!window.claude;let CO=null,ear=null,LV=null,earSt='off',earQ=null,earLock=null;
-const earPref=()=>localStorage.getItem('radice-ear')==='1';
+const EARS=!!SR&&!window.claude;let CO=null,ear=null,LV=null,earSt='off',earErr='',earQ=null,earLv=null,earLock=null;
+let earLv0=0;const earPref=()=>localStorage.getItem('radice-ear')==='1';
 const earWant=()=>earPref()&&!document.hidden&&(!!LV||!!S.active&&location.hash==='#sessione')&&!($('#modal').classList.contains('on')&&$('#sheet').classList.contains('vsheet'));
 async function earWake(){try{if(earWant()){if(!earLock||earLock.released)earLock=await navigator.wakeLock?.request('screen')}else if(earLock){const l=earLock;earLock=null;await l.release()}}catch(e){}}
-function earTxt(){if(!earPref())return['off','Parla con Valerio mentre ti alleni','Tocca per accendere il microfono'];if(earSt==='blocked')return['bad','Microfono bloccato','Consenti il microfono a questo sito nelle impostazioni del browser, poi tocca qui'];if(earSt==='retry')return['bad','Non riesco ad ascoltare','Serve la connessione. Riprovo da solo'];
+function earTxt(){if(!earPref())return['off','Parla con Valerio mentre ti alleni','Tocca per accendere il microfono'];if(earSt==='blocked')return earErr==='language-not-supported'?['bad','Dettatura in italiano non disponibile','Aggiungi l’italiano nelle impostazioni vocali di Google del telefono']:['bad','Microfono bloccato','Consenti il microfono a questo sito nelle impostazioni del browser, poi tocca qui'];if(earSt==='retry')return['bad','Non riesco ad ascoltare',(earErr==='network'?'Serve la connessione internet.':earErr==='audio-capture'?'Il microfono è occupato da un’altra app.':'La dettatura del telefono non parte.')+' Riprovo da solo'+(earErr?' (errore: '+earErr+')':'')];
+ if(earLv&&Date.now()-earLv.ts<8000){const t=earLv.t;if(t==='voce')return['on','Sento una voce…','Continua a parlare'];if(t==='muto')return['bad','Non sento nessuna voce','Parla più vicino al telefono: con gli auricolari il browser può usare il microfono del telefono'];return['on','Ho sentito: “'+t+'”',earLv.miss?'Per chiedermi qualcosa comincia con “Valerio”':'…']}
  if(earQ&&Date.now()-earQ.ts<15000)return['on','“'+earQ.q+'”',earQ.a];return['on',earSt==='on'?'Valerio ti ascolta':'Accendo il microfono…','Di’ “Valerio, come miglioro?”']}
 function earHtml(){const[c,a,b]=earTxt();return `<span class="ear-d ${c}" aria-hidden="true"></span><span class="ear-t"><b>${esc(a)}</b><small>${esc(b)}</small></span><span class="ear-s">${earPref()?'Spegni':'Accendi'}</span>`}
 const earRow=()=>EARS?`<button class="ear glass" id="earB" aria-pressed="${earPref()}">${earHtml()}</button>`:'';
@@ -1717,10 +1718,10 @@ function earHeard(q,how){const c=earCtx();let r=CO.coachReply(q,c),t;
  // senza il nome si risponde solo alle domande: i comandi cambiano la seduta
  if(r?.act){if(!how.named&&!how.win)return;t=earAct(r.act,c);if(t===null)t=r.text}else if(r)t=r.text;
  else{if(!how.named&&!how.win)return;const w=S.active?vwTalk(q):null;t=w?.text;if(!t){t=localValerio(q).text;if(t.startsWith('Posso costruirti')){if(!how.named){LV?.resume();return}t='Questa non l’ho capita. Chiedimi cosa correggere, quante ne mancano, il peso o il recupero.'}}}
- earQ={q,a:t||'',ts:Date.now()};chat.push({role:'user',content:q});if(t){chat.push({role:'assistant',content:t});earSay(t);ear.open(t)}earPaint();setTimeout(earPaint,15500)}
+ earLv=null;earQ={q,a:t||'',ts:Date.now()};chat.push({role:'user',content:q});if(t){chat.push({role:'assistant',content:t});earSay(t);ear.open(t)}earPaint();setTimeout(earPaint,15500)}
 function earSay(t){if(LV)LV.answer(t);else vSpeak(t)}
 const earLive={html:earHtml,toggle:earToggle,attach(x){LV=x;ear?.tick();earWake()},detach(){LV=null;earQ=null;ear?.tick();earWake();earPaint()}};
-if(EARS)import('./coach.js?v='+APPV).then(m=>{CO=m;ear=m.makeEar({SR,want:earWant,speaking:()=>{try{return speechSynthesis.speaking}catch(e){return false}},onState:s=>{earSt=s;earPaint()},onCall:()=>{if(LV)LV.hush();else try{speechSynthesis.cancel()}catch(e){}},onName:()=>earSay('Dimmi.'),onHeard:earHeard});window.radiceSaid=t=>ear.spoke(t);setInterval(()=>ear.tick(),400);const ch=()=>{ear.tick();earWake()};document.addEventListener('visibilitychange',ch);window.addEventListener('hashchange',ch);ch()}).catch(()=>{});
+if(EARS)import('./coach.js?v='+APPV).then(m=>{CO=m;ear=m.makeEar({SR,want:earWant,speaking:()=>{try{return speechSynthesis.speaking}catch(e){return false}},cont:!/android/i.test(navigator.userAgent),onState:(s,e)=>{earSt=s;earErr=e||'';earPaint()},onLive:t=>{earLv={t,ts:Date.now()};earPaint();clearTimeout(earLv0);earLv0=setTimeout(earPaint,8200)},onMiss:t=>{earLv={t,miss:true,ts:Date.now()};LV?.resume();earPaint()},onCall:()=>{if(LV)LV.hush();else try{speechSynthesis.cancel()}catch(e){}},onName:()=>earSay('Dimmi.'),onHeard:earHeard});window.radiceSaid=t=>ear.spoke(t);setInterval(()=>ear.tick(),400);const ch=()=>{ear.tick();earWake()};document.addEventListener('visibilitychange',ch);window.addEventListener('hashchange',ch);ch()}).catch(()=>{});
 const hrMax=()=>Math.round(208-.7*(+S.profile?.eta||40));
 function hrTxt(){return HR.st==='on'?(HR.bpm?`${HR.bpm} bpm · ${Math.round(HR.bpm/hrMax()*100)}% del massimo stimato`:'Aspetto il battito…'):HR.st==='wait'?'Mi collego…':''}
 function hrRow(){if(!BT()||!S.watch?.hr)return '';return `<div class="row" style="justify-content:center;margin:-8px 0 12px">${HR.st==='off'?'<button class="btn sm" id="hrGo">Collega il battito</button>':`<b data-hr>${hrTxt()}</b>`}</div>`}
